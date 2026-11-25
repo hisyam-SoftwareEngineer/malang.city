@@ -1,0 +1,64 @@
+// MOD-03: AI Guide Core, Grounded RAG & Translation (PIC: Alfara)
+// MOD-04: Quota, Monetization, Travel Pass & Cost Guard (PIC: Fathir)
+// Covers: US-14, US-16, US-17, US-19, US-20, US-21, US-32, US-33, US-34, US-41
+
+model AiChatSession {
+  id        String          @id @default(cuid())
+  userId    String?
+  user      User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  guestKey  String?         // Anonymous session key for free trial quota (US-19)
+  locale    String          @default("id")
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  messages  AiChatMessage[]
+
+  @@index([userId])
+  @@index([guestKey])
+}
+
+model AiChatMessage {
+  id              String        @id @default(cuid())
+  sessionId       String
+  session         AiChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role            String        // "user" | "assistant"
+  content         String
+  citationsJson   Json?         // US-17: Verified Place IDs + lastVerifiedAt citations
+  isFallback      Boolean       @default(false) // US-32: true when AI answers "tidak tahu"
+  promptTokens    Int           @default(0) // US-34 cost tracking
+  completionToken Int           @default(0)
+  estimatedCostIdr Int          @default(0)
+  createdAt       DateTime      @default(now())
+
+  @@index([sessionId])
+}
+
+// US-19, US-33, US-34: Free quota tracking & real-time cost guard
+model AiQuotaUsage {
+  id               String   @id @default(cuid())
+  subjectKey       String   // userId or hashed guestKey
+  periodDate       DateTime @db.Date
+  messagesUsed     Int      @default(0)
+  messageLimit     Int      @default(10)
+  warningSent      Boolean  @default(false) // US-33 proactive warning flag
+  estimatedCostIdr Int      @default(0)
+  updatedAt        DateTime @updatedAt
+
+  @@unique([subjectKey, periodDate])
+}
+
+// US-20: Trip-duration AI Pass (non-subscription, e.g. 3-day or 7-day pass)
+model TravelPass {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planCode     String   // "PASS_3D" | "PASS_7D"
+  durationDays Int
+  priceIdr     Int
+  status       String   @default("PENDING") // PENDING | ACTIVE | EXPIRED
+  startsAt     DateTime?
+  expiresAt    DateTime?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, status])
+}
+

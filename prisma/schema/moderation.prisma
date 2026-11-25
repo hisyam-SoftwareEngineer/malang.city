@@ -1,0 +1,46 @@
+// MOD-07: Moderation, Sensitive Routing & Immutable Audit Log (PIC: Alfath)
+// Covers: US-08, US-11, US-12, US-37, US-38
+
+// US-11: Append-only audit log for every status transition across all modules
+model AuditLog {
+  id         String   @id @default(cuid())
+  entityType String   // "PLACE" | "BUSINESS_CLAIM" | "REPORT" | "RUANG"
+  entityId   String
+  action     String   // e.g. "STATUS_CHANGED", "VERIFIED", "SENSITIVE_REDIRECTED"
+  oldStatus  String?
+  newStatus  String?
+  reason     String?
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// US-08 & US-38: Platform moderator decisions (overrides Ruang owner)
+model ModerationAction {
+  id          String   @id @default(cuid())
+  targetType  String   // "REPORT" | "RUANG" | "PLACE"
+  targetId    String
+  decision    String   // "APPROVED" | "REJECTED" | "REDACTED" | "SENSITIVE_ISOLATED"
+  notes       String?
+  moderatorId String
+  moderator   User     @relation(fields: [moderatorId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@index([targetType, targetId])
+}
+
+// US-12 & US-37: Official external channels for sensitive reports (violence, harassment)
+model SensitiveChannel {
+  id          String  @id @default(cuid())
+  code        String  @unique // e.g. "P2TP2A_MALANG", "POLRESTA_MALANG", "SAPA_129"
+  name        String
+  description String
+  phone       String?
+  whatsappUrl String?
+  websiteUrl  String?
+  isActive    Boolean @default(true)
+}
+

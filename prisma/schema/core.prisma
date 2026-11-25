@@ -1,0 +1,56 @@
+// MOD-01: Core Platform, Auth, i18n, Accessibility & UU PDP Privacy (PIC: Arkan)
+// Covers: US-13, US-15, US-35, US-36, US-40 + MOD-08 Visitor Analytics (US-22)
+
+enum UserRole {
+  VISITOR
+  MERCHANT
+  MODERATOR
+  ADMIN
+}
+
+model User {
+  id              String   @id @default(cuid())
+  email           String?  @unique
+  name            String?
+  role            UserRole @default(VISITOR)
+  preferredLocale String   @default("id") // "id" | "en" (US-13)
+  largeTextMode   Boolean  @default(false) // US-15 Senior / Low-Tech A11y mode
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  consents         ConsentLog[]
+  businessClaims   BusinessClaim[]
+  chatSessions     AiChatSession[]
+  travelPasses     TravelPass[]
+  reports          Report[]
+  ruangSupports    RuangSupporter[]
+  reportSupports   ReportSupport[]
+  auditLogs        AuditLog[]
+  moderationAction ModerationAction[]
+}
+
+// US-35: Explicit opt-in consent log for accessibility / health preferences (UU PDP compliance)
+model ConsentLog {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose       String    // e.g. "ACCESSIBILITY_PROFILE"
+  policyVersion String
+  granted       Boolean   @default(true)
+  grantedAt     DateTime  @default(now())
+  revokedAt     DateTime?
+
+  @@index([userId, purpose])
+}
+
+// MOD-08 (US-22, US-26): Aggregated anonymous visitor locale/origin metrics (zero PII)
+model VisitorMetric {
+  id            String   @id @default(cuid())
+  date          DateTime @db.Date
+  locale        String
+  originCountry String?
+  visitCount    Int      @default(1)
+
+  @@unique([date, locale, originCountry])
+}
+

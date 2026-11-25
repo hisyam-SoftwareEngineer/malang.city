@@ -1,0 +1,38 @@
+// MOD-05: UMKM Claim, Merchant Portal & Analytics (PIC: Fagar)
+// Covers: US-04, US-23, US-24, US-39 (Firewall: paid tenants cannot delete reviews/reports)
+
+enum ClaimStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model BusinessClaim {
+  id           String      @id @default(cuid())
+  placeId      String
+  place        Place       @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  proofDocUrl  String      // Ownership proof document/photo URL (US-04)
+  notes        String?
+  status       ClaimStatus @default(PENDING)
+  reviewedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([placeId, status])
+  @@index([userId])
+}
+
+// US-24: Track how often a UMKM place is recommended by AI Guide and clicked by tourists
+model MerchantAnalyticsEvent {
+  id        String   @id @default(cuid())
+  placeId   String
+  place     Place    @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  eventType String   // "AI_RECOMMENDED" | "PLACE_CLICKED"
+  locale    String?
+  createdAt DateTime @default(now())
+
+  @@index([placeId, eventType, createdAt])
+}
+

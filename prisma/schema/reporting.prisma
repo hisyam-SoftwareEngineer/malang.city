@@ -1,0 +1,92 @@
+// MOD-06: Civic Reporting & Ruang (PIC: Dava)
+// Decoupled parallel module (US-28) — zero direct relation to Tourism/AI models!
+// Covers: US-05, US-06, US-07, US-09, US-10, US-28, US-30, US-42
+
+enum ReportStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  PUBLISHED
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+  SENSITIVE_REDIRECTED // US-12, US-37: never shown publicly
+}
+
+enum RuangStatus {
+  PROPOSED // Needs >= 10 supporters (US-10)
+  TRIAL    // US-42 anti-graveyard trial window
+  ACTIVE
+  ARCHIVED // US-42 auto-archived if inactive
+}
+
+model Ruang {
+  id              String           @id @default(cuid())
+  slug            String           @unique
+  title           String
+  description     String
+  status          RuangStatus      @default(PROPOSED)
+  supporterCount  Int              @default(0)
+  trialEndsAt     DateTime?        // US-42
+  lastActivityAt  DateTime         @default(now()) // US-42 auto-archive check
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  supporters      RuangSupporter[]
+  reports         Report[]
+
+  @@index([status])
+}
+
+model RuangSupporter {
+  id        String   @id @default(cuid())
+  ruangId   String
+  ruang     Ruang    @relation(fields: [ruangId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([ruangId, userId])
+}
+
+model Report {
+  id             String          @id @default(cuid())
+  trackingCode   String          @unique // US-06 & US-07 anonymous tracking code
+  title          String
+  description    String
+  photoUrl       String?         // US-05
+  locationLabel  String?         // US-05
+  latitude       Float?
+  longitude      Float?
+  isAnonymous    Boolean         @default(false) // US-07
+  isSensitive    Boolean         @default(false) // US-12, US-37: strictly hidden from public queries
+  isPublic       Boolean         @default(false) // Must be verified by moderator first (US-08)
+  sourceChannel  String          @default("WEB") // "WEB" | "WHATSAPP" (US-27)
+  status         ReportStatus    @default(SUBMITTED)
+  escalatedTo    String?         // US-30 future hook (DPRD / Ombudsman)
+  escalatedAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  reporterId String?
+  reporter   User?   @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+
+  ruangId String?
+  ruang   Ruang?  @relation(fields: [ruangId], references: [id], onDelete: SetNull)
+
+  supports ReportSupport[]
+
+  @@index([status, isPublic, isSensitive])
+  @@index([ruangId])
+}
+
+// US-09: "Saya juga mengalami" deduplication counter
+model ReportSupport {
+  id        String   @id @default(cuid())
+  reportId  String
+  report    Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([reportId, userId])
+}
+

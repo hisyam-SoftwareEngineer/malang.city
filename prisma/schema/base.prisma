@@ -1,0 +1,12 @@
+// Base Prisma 7 configuration shared across all modular schema files in prisma/schema/
+// Each team module owns its own *.prisma file to prevent git merge conflicts.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+

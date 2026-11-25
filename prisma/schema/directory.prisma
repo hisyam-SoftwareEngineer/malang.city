@@ -1,0 +1,71 @@
+// MOD-02: Tourism Directory, Search & Accessibility Info (PIC: Hisyam)
+// Covers: US-01, US-02, US-03, US-18, US-29
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  EXPIRED
+}
+
+model District {
+  id     String  @id @default(cuid())
+  slug   String  @unique // klojen, blimbing, lowokwaru, sukun, kedungkandang
+  name   String
+  places Place[]
+}
+
+model Category {
+  id        String  @id @default(cuid())
+  slug      String  @unique
+  nameId    String
+  nameEn    String
+  isStudent Boolean @default(false) // US-29: low-priority student/kos/kuliner compatibility tag
+  places    Place[]
+}
+
+model Place {
+  id                 String             @id @default(cuid())
+  slug               String             @unique
+  name               String
+  descriptionId      String
+  descriptionEn      String?
+  address            String
+  latitude           Float?
+  longitude          Float?
+  openingHoursJson   Json?              // Structured WIB hours for "open now" filter (US-03)
+  isHalal            Boolean            @default(false) // US-03
+  hasParking         Boolean            @default(false) // US-03
+  verificationStatus VerificationStatus @default(UNVERIFIED) // US-02 & US-17 RAG eligibility
+  lastVerifiedAt     DateTime?          // US-02
+  isDummySeed        Boolean            @default(false) // US-36 extra safeguard
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  districtId String
+  district   District @relation(fields: [districtId], references: [id])
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+
+  accessibility    AccessibilityProfile?
+  claims           BusinessClaim[]
+  merchantEvents   MerchantAnalyticsEvent[]
+
+  @@index([districtId, categoryId])
+  @@index([verificationStatus])
+}
+
+// US-18: Detailed accessibility profile for visitors with special needs
+model AccessibilityProfile {
+  id                   String  @id @default(cuid())
+  placeId              String  @unique
+  place                Place   @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  wheelchairAccessible Boolean @default(false)
+  accessibleToilet     Boolean @default(false)
+  rampAvailable        Boolean @default(false)
+  disabledParking      Boolean @default(false)
+  notesId              String?
+  notesEn              String?
+}
+
