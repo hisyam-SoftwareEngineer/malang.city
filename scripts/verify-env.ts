@@ -18,36 +18,56 @@ interface Check {
   note?: string;
 }
 
-function runChecks(checks: Check[]): boolean {
-  let allOk = true;
-
-  for (const { key, value, required, minLength, note } of checks) {
-    const isSet = value !== undefined && value.length > 0;
-    const meetsLength = minLength === undefined || (value?.length ?? 0) >= minLength;
-
-    if (!isSet && required) {
-      console.error(`  ✗ FAIL  ${key} — tidak di-set (wajib)${note ? " | " + note : ""}`);
-      allOk = false;
-    } else if (isSet && !meetsLength) {
-      console.error(
-        `  ✗ FAIL  ${key} — terlalu pendek (${value?.length} < ${minLength} karakter)${note ? " | " + note : ""}`
-      );
-      allOk = false;
-    } else if (!isSet && !required) {
-      console.warn(`  ⚠ SKIP  ${key} — tidak di-set (opsional; diperlukan sebelum build ${note ?? ""})`);
-    } else {
-      const display = minLength
-        ? `${value!.length} chars`
-        : value!.startsWith("postgresql")
-        ? "postgresql://***"
-        : value!.startsWith("http")
-        ? value
-        : "set (" + value!.length + " chars)";
-      console.log(`  ✓ OK    ${key}: ${display}`);
-    }
+function formatDisplay(value: string, minLength: number | undefined): string {
+  if (minLength !== undefined) {
+    return `${value.length} chars`;
   }
+  if (value.startsWith("postgresql")) {
+    return "postgresql://***";
+  }
+  if (value.startsWith("http")) {
+    return value;
+  }
+  return `set (${value.length} chars)`;
+}
 
-  return allOk;
+function noteStr(note: string | undefined): string {
+  return note ? ` | ${note}` : "";
+}
+
+function checkMissing(key: string, required: boolean, note: string | undefined): boolean {
+  if (required) {
+    console.error(`  ✗ FAIL  ${key} — tidak di-set (wajib)${noteStr(note)}`);
+    return false;
+  }
+  console.warn(`  ⚠ SKIP  ${key} — tidak di-set (opsional; diperlukan sebelum build ${note ?? ""})`);
+  return true;
+}
+
+function checkLength(key: string, value: string, minLength: number, note: string | undefined): boolean {
+  if (value.length < minLength) {
+    console.error(`  ✗ FAIL  ${key} — terlalu pendek (${value.length} < ${minLength} karakter)${noteStr(note)}`);
+    return false;
+  }
+  return true;
+}
+
+function checkOne(check: Check): boolean {
+  const { key, value, required, minLength, note } = check;
+  const isSet = value !== undefined && value.length > 0;
+
+  if (!isSet) {
+    return checkMissing(key, required, note);
+  }
+  if (minLength !== undefined && !checkLength(key, value!, minLength, note)) {
+    return false;
+  }
+  console.log(`  ✓ OK    ${key}: ${formatDisplay(value!, minLength)}`);
+  return true;
+}
+
+function runChecks(checks: Check[]): boolean {
+  return checks.reduce((ok, check) => checkOne(check) && ok, true);
 }
 
 async function main() {
@@ -97,6 +117,8 @@ async function main() {
     { key: "AI_DAILY_QUOTA",         value: String(env.AI_DAILY_QUOTA),         required: true,  note: "default 20" },
     { key: "AI_DAILY_COST_CAP_IDR",  value: String(env.AI_DAILY_COST_CAP_IDR),  required: true,  note: "default 100000" },
     { key: "AI_PROVIDER_API_KEY",    value: env.AI_PROVIDER_API_KEY,            required: false, note: "sebelum AI Guide aktif" },
+    { key: "AI_PROVIDER_BASE_URL",   value: env.AI_PROVIDER_BASE_URL,           required: true,  note: "default https://api.openai.com/v1 (Q-29a)" },
+    { key: "AI_PROVIDER_MODEL",      value: env.AI_PROVIDER_MODEL,              required: true,  note: "default gpt-4o-mini (Q-29a)" },
   ]);
 
   console.log("\n── Auth — konfigurasi runtime S2 (default dari env.ts) ──");

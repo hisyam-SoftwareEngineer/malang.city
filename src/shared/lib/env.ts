@@ -38,6 +38,12 @@ const envSchema = z.object({
 
   // MOD-03: AI Guide
   AI_PROVIDER_API_KEY: z.string().optional(),
+  // AI_PROVIDER_BASE_URL: OpenAI-compatible endpoint (Q-29a). Wajib di non-test.
+  // Contoh: https://api.openai.com/v1
+  AI_PROVIDER_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
+  // AI_PROVIDER_MODEL: nama model yang dipakai (Q-29a). Semua angka dari konfigurasi.
+  // Contoh: gpt-4o-mini
+  AI_PROVIDER_MODEL: z.string().min(1).default("gpt-4o-mini"),
   AI_DAILY_COST_CAP_IDR: z.coerce.number().int().positive().default(100_000),
 
   // MOD-08: WhatsApp Webhook
@@ -91,6 +97,8 @@ export const env = envSchema.parse({
   MALANG_MFA_KEY: process.env.MALANG_MFA_KEY,
   AI_DAILY_QUOTA: process.env.AI_DAILY_QUOTA,
   AI_PROVIDER_API_KEY: process.env.AI_PROVIDER_API_KEY,
+  AI_PROVIDER_BASE_URL: process.env.AI_PROVIDER_BASE_URL,
+  AI_PROVIDER_MODEL: process.env.AI_PROVIDER_MODEL,
   AI_DAILY_COST_CAP_IDR: process.env.AI_DAILY_COST_CAP_IDR,
   WHATSAPP_VERIFY_TOKEN: process.env.WHATSAPP_VERIFY_TOKEN,
   WHATSAPP_APP_SECRET: process.env.WHATSAPP_APP_SECRET,
