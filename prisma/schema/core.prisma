@@ -1,22 +1,32 @@
 // MOD-01: Core Platform, Auth, i18n, Accessibility & UU PDP Privacy (PIC: Arkan)
 // Covers: US-13, US-15, US-35, US-36, US-40 + MOD-08 Visitor Analytics (US-22)
-
-enum UserRole {
-  VISITOR
-  MERCHANT
-  MODERATOR
-  ADMIN
-}
+//
+// Patch S2 rev 0.2 (2026-12-09):
+//   G-01: UserRole native enum dihapus → kolom role pakai String agar portabel ke MySQL/MariaDB
+//         (aturan portabilitas #4; audit §A.4.3; KATALOG_STANDAR §Strategi poin 4).
+//         Nilai valid: "admin" | "kurator" | "editor" | "pengguna". Validasi via Zod di lapisan servis.
+//   G-02: largeTextMode dihapus dari DB (NFR-A11Y-03: ui_mode tidak disimpan di server R0).
+//         Mode UI dikelola di client state saja.
+//   G-03: preferredLocale dipertahankan sementara (Usulan; perlu keputusan Hisyam — Q-55 terkait;
+//         bila dipertahankan, tambah consent_version saat UU PDP berlaku Jan 2027).
 
 model User {
-  id              String   @id @default(cuid())
-  email           String?  @unique
+  id              String    @id @default(cuid())
+  email           String?   @unique
   name            String?
-  role            UserRole @default(VISITOR)
-  preferredLocale String   @default("id") // "id" | "en" (US-13)
-  largeTextMode   Boolean  @default(false) // US-15 Senior / Low-Tech A11y mode
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  // G-01: String (bukan enum native) agar portabel ke MySQL. Nilai: "admin"|"kurator"|"editor"|"pengguna"
+  role            String    @default("pengguna")
+  // G-03: Usulan — tinjau dengan Hisyam; bila dipertahankan tambah consent_version
+  preferredLocale String    @default("id") // "id" | "en" (US-13)
+  // Auth fields (S2 AK-01a/b/d)
+  googleSub       String?   @unique // NFR-PRIV-02: hanya google_sub, bukan data profil
+  passwordHash    String?            // hanya untuk staf (AK-01a); null untuk pengguna Google-only
+  emailVerifiedAt DateTime?          // AK-01d: null = belum terverifikasi
+  mfaSecret       String?            // AK-07: terenkripsi (MALANG_MFA_KEY); NFR-PRIV-07
+  mfaEnabledAt    DateTime?          // AK-07
+  deletedAt       DateTime?          // soft-delete untuk rekonsiliasi audit (AK-10)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   consents         ConsentLog[]
   businessClaims   BusinessClaim[]
@@ -27,6 +37,10 @@ model User {
   reportSupports   ReportSupport[]
   auditLogs        AuditLog[]
   moderationAction ModerationAction[]
+  mfaBackupCodes   MfaBackupCode[]
+  sessions         Session[]
+  emailVerifTokens EmailVerificationToken[]
+  passwordResets   PasswordResetToken[]
 }
 
 // US-35: Explicit opt-in consent log for accessibility / health preferences (UU PDP compliance)
@@ -52,5 +66,99 @@ model VisitorMetric {
   visitCount    Int      @default(1)
 
   @@unique([date, locale, originCountry])
+}
+
+// ─── S2 AK-01d: Email verification tokens ───────────────────────────────────
+// Token plaintext TIDAK disimpan — hanya hash SHA-256 (catalog/S2-akun.md §E.2 FR-AK01d-05).
+// Retensi: hapus setelah dipakai atau kedaluwarsa + 1 jam [Asumsi].
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique // SHA-256 dari token plaintext
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ─── S2 AK-11 (rev 0.3, 2026-12-18): Password reset tokens ──────────────────
+// Token plaintext TIDAK disimpan — hanya hash SHA-256 (catalog/S2-akun.md §E.7 FR-AK11-03).
+// Satu token aktif per akun: token baru membatalkan token lama (dihapus saat diterbitkan).
+// Retensi: hapus setelah dipakai atau kedaluwarsa + 1 jam [Asumsi].
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique // SHA-256 dari token plaintext
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ─── S2 AK-06: Server-side session store ────────────────────────────────────
+// Token plaintext TIDAK disimpan — hanya hash SHA-256.
+// ip_hash dan userAgentHash: hanya untuk audit abuse (NFR-PRIV-03/11); nullable.
+// Portabilitas: setara Laravel session driver "database".
+model Session {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash     String    @unique // SHA-256 dari token sesi plaintext
+  createdAt     DateTime  @default(now())
+  lastActiveAt  DateTime  @default(now())
+  expiresAt     DateTime
+  ipHash        String?   // abuse audit only; bukan PII (NFR-PRIV-11)
+  userAgentHash String?   // abuse audit only
+
+  @@index([userId])
+}
+
+// ─── S2 AK-07: MFA backup codes ─────────────────────────────────────────────
+// Kode plaintext tampil sekali saat setup; TIDAK disimpan di DB — hanya hash.
+// Hapus saat MFA dinonaktifkan atau akun dihapus (AK-10).
+model MfaBackupCode {
+  id       String    @id @default(cuid())
+  userId   String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash String    // Argon2 atau bcrypt
+  usedAt   DateTime?
+
+  @@index([userId])
+}
+
+// ─── S2 AK-01c: OTP requests ────────────────────────────────────────────────
+// email_hash: SHA-256 dari email plaintext — bukan PII langsung.
+// code_hash: bcrypt/Argon2 dari OTP plaintext — plaintext TIDAK disimpan.
+// Retensi: hapus setelah kedaluwarsa + 1 jam [Asumsi].
+model OtpRequest {
+  id         String    @id @default(cuid())
+  emailHash  String    // SHA-256(email)
+  codeHash   String    // bcrypt/Argon2(otp_plaintext)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+
+  @@index([emailHash])
+}
+
+// ─── S2 AK-08: Login attempt counter ────────────────────────────────────────
+// email_hash + ip_hash: keduanya hash — tidak ada PII mentah (NFR-PRIV-11).
+// windowStart: awal window rate-limit.
+// Retensi: TTL window + 5 menit [Asumsi].
+model LoginAttempt {
+  id          String   @id @default(cuid())
+  emailHash   String
+  ipHash      String
+  windowStart DateTime
+  count       Int      @default(1)
+
+  @@unique([emailHash, ipHash, windowStart])
+  @@index([emailHash, windowStart])
+  @@index([ipHash, windowStart])
 }
 

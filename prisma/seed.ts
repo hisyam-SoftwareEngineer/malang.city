@@ -1,7 +1,6 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
-
 /**
  * Guardrail US-36: Prevent dummy/test seed data from EVER leaking into production.
  */
@@ -53,6 +52,38 @@ async function main() {
       update: category,
       create: category,
     });
+  }
+
+  // ── S2 Akun: bootstrap admin pertama (DEV ONLY — guard produksi di atas) ──
+  const adminEmail = process.env.DEV_ADMIN_EMAIL ?? "admin@malang.city.local";
+  const adminPassword = process.env.DEV_ADMIN_PASSWORD;
+  if (!adminPassword || adminPassword.length < 8) {
+    console.warn(
+      "[SEED] DEV_ADMIN_PASSWORD belum diset (min 8 karakter) — admin bootstrap DILEWATI. Contoh ada di .env.example."
+    );
+  } else {
+    const { Argon2PasswordHasher } = await import(
+      "../src/modules/auth/infra/password-hasher"
+    );
+    const hasher = new Argon2PasswordHasher();
+    const passwordHash = await hasher.hash(adminPassword);
+    await prisma.user.upsert({
+      where: { email: adminEmail },
+      update: {
+        passwordHash,
+        role: "admin",
+        emailVerifiedAt: new Date(),
+        deletedAt: null,
+      },
+      create: {
+        email: adminEmail,
+        passwordHash,
+        role: "admin",
+        preferredLocale: "id",
+        emailVerifiedAt: new Date(),
+      },
+    });
+    console.log(`[SEED] Admin bootstrap OK: ${adminEmail} (password tidak dicetak)`);
   }
 
   console.log("Seed complete.");

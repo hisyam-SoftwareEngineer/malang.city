@@ -1,0 +1,6 @@
+[
+  { "userIdA": "clx1", "userIdB": "clx1", "sameExpected": true },
+  { "userIdA": "clx1", "userIdB": "clx2", "sameExpected": false },
+  { "userIdA": "1", "userIdB": "1", "sameExpected": true },
+  { "userIdA": "42", "userIdB": "43", "sameExpected": false }
+]

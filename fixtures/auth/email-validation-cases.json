@@ -1,0 +1,22 @@
+[
+  { "input": "", "expected": "empty" },
+  { "input": "   ", "expected": "empty" },
+  { "input": "plainstring", "expected": "invalid_format" },
+  { "input": "a@b", "expected": "invalid_format" },
+  { "input": "@domain.com", "expected": "invalid_format" },
+  { "input": "user@domain", "expected": "invalid_format" },
+  { "input": "user@@domain.com", "expected": "invalid_format" },
+  { "input": ".user@domain.com", "expected": "invalid_format" },
+  { "input": "us..er@domain.com", "expected": "invalid_format" },
+  { "input": "user@-bad.domain.com", "expected": "invalid_format" },
+  { "input": "user@domain.c", "expected": "invalid_format" },
+  { "input": "user@domain..com", "expected": "invalid_format" },
+  { "input": "USER@Example.COM", "expected": "valid", "normalized": "user@example.com", "domain": "example.com" },
+  { "input": "  user@example.com  ", "expected": "valid", "normalized": "user@example.com", "domain": "example.com" },
+  { "input": "first.last+tag@sub.domain.co.id", "expected": "valid", "normalized": "first.last+tag@sub.domain.co.id", "domain": "sub.domain.co.id" },
+  { "input": "a0!#$%&'*+/=?^_`{|}~-@example.com", "expected": "valid", "normalized": "a0!#$%&'*+/=?^_`{|}~-@example.com", "domain": "example.com" },
+  { "input": "user@domain.com.", "expected": "invalid_format" },
+  { "input": "user name@example.com", "expected": "invalid_format" },
+  { "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com", "expected": "too_long" },
+  { "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com", "expected": "local_too_long" }
+]

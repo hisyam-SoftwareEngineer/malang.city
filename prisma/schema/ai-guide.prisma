@@ -1,19 +1,24 @@
 // MOD-03: AI Guide Core, Grounded RAG & Translation (PIC: Alfara)
 // MOD-04: Quota, Monetization, Travel Pass & Cost Guard (PIC: Fathir)
 // Covers: US-14, US-16, US-17, US-19, US-20, US-21, US-32, US-33, US-34, US-41
+//
+// Patch S2 rev 0.2 (2026-12-09):
+//   G-04: guestKey dihapus — D2 FINAL melarang akses anonim ke AI Guide (NFR-AI-13).
+//         userId wajib NOT NULL; sesi tanpa login → 401 auth_required (NFR-L-AI-01).
+//   G-08: subjectKey direname ke userRef — lebih eksplisit bahwa isi adalah HMAC user_ref,
+//         bukan userId mentah (NFR-PRIV-03). Panjang CHAR(64) sesuai hex(HMAC-SHA256).
 
 model AiChatSession {
   id        String          @id @default(cuid())
-  userId    String?
-  user      User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
-  guestKey  String?         // Anonymous session key for free trial quota (US-19)
+  // G-04: userId NOT NULL — D2 FINAL, tanpa akses anonim (NFR-AI-13)
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   locale    String          @default("id")
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
   messages  AiChatMessage[]
 
   @@index([userId])
-  @@index([guestKey])
 }
 
 model AiChatMessage {
@@ -32,18 +37,22 @@ model AiChatMessage {
   @@index([sessionId])
 }
 
-// US-19, US-33, US-34: Free quota tracking & real-time cost guard
+// US-19, US-33, US-34: Per-account quota tracking & real-time cost guard
+// G-08: subjectKey → userRef (hex HMAC-SHA256 dari users.id; NFR-PRIV-03).
+//        Nilai = hex(HMAC-SHA256(MALANG_USER_REF_KEY, users.id)); panjang tepat 64 karakter.
+//        BUKAN userId mentah — tidak ada PII di tabel ini.
 model AiQuotaUsage {
   id               String   @id @default(cuid())
-  subjectKey       String   // userId or hashed guestKey
+  // G-08: userRef = hex(HMAC-SHA256(key, userId)) — bukan userId langsung (NFR-PRIV-03)
+  userRef          String   @db.VarChar(64)
   periodDate       DateTime @db.Date
   messagesUsed     Int      @default(0)
-  messageLimit     Int      @default(10)
+  messageLimit     Int      @default(20) // default dari env.AI_DAILY_QUOTA [Asumsi]
   warningSent      Boolean  @default(false) // US-33 proactive warning flag
   estimatedCostIdr Int      @default(0)
   updatedAt        DateTime @updatedAt
 
-  @@unique([subjectKey, periodDate])
+  @@unique([userRef, periodDate])
 }
 
 // US-20: Trip-duration AI Pass (non-subscription, e.g. 3-day or 7-day pass)

@@ -1,0 +1,8 @@
+[
+  { "idleMinutes": 60, "maxDays": 7, "lastActiveOffsetMin": -30, "createdOffsetMin": -120, "expiresOffsetMin": 60, "expected": "valid" },
+  { "idleMinutes": 60, "maxDays": 7, "lastActiveOffsetMin": -61, "createdOffsetMin": -120, "expiresOffsetMin": 60, "expected": "idle_expired" },
+  { "idleMinutes": 60, "maxDays": 7, "lastActiveOffsetMin": -10, "createdOffsetMin": -525, "expiresOffsetMin": 60, "expected": "valid" },
+  { "idleMinutes": 60, "maxDays": 7, "lastActiveOffsetMin": -10, "createdOffsetMin": -11520, "expiresOffsetMin": 60, "expected": "absolute_expired" },
+  { "idleMinutes": 30, "maxDays": 7, "lastActiveOffsetMin": -31, "createdOffsetMin": -60, "expiresOffsetMin": 30, "expected": "idle_expired" },
+  { "idleMinutes": 60, "maxDays": 7, "lastActiveOffsetMin": -10, "createdOffsetMin": -30, "expiresOffsetMin": -1, "expected": "expired_at" }
+]

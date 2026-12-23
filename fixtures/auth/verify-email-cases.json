@@ -1,0 +1,5 @@
+[
+  { "tokenState": "valid",   "expiresOffsetHours": 12, "used": false, "expected": "valid" },
+  { "tokenState": "expired", "expiresOffsetHours": -1, "used": false, "expected": "token_expired" },
+  { "tokenState": "used",    "expiresOffsetHours": 12, "used": true,  "expected": "token_used" }
+]

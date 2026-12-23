@@ -22,3 +22,11 @@ With **8 developers** building MVP features in parallel — and **US-28** requir
 ## 3. Reference Pattern
 See `src/modules/directory/` (`MOD-02`) and `src/app/api/directory/route.ts` for the complete reference implementation pattern.
 
+## 4. Coding Standard (Power of 10)
+All code in `src/modules/**` and `src/app/**` additionally follows
+`docs/CODING-STANDARD.md` — the repo's TypeScript adaptation of Gerard Holzmann's
+"The Power of Ten: Rules for Developing Safety-Critical Code" (NASA/JPL, 2006).
+Machine-enforced parts live in `eslint.config.mjs` (complexity cap, function length
+warning, control-flow bans, scope rules) and `tsconfig.json` (strict + unused/implicit
+returns). Registered exceptions are listed in that document and nowhere else.
+

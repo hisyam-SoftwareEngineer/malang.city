@@ -1,0 +1,5 @@
+[
+  { "bytesRequested": 32, "minHexLength": 64 },
+  { "bytesRequested": 16, "minHexLength": 64 },
+  { "bytesRequested": 48, "minHexLength": 96 }
+]

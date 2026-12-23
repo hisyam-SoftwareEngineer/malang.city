@@ -24,16 +24,22 @@ export function okResponse<T>(
   return NextResponse.json(body, { status });
 }
 
+export interface ErrorResponseOptions {
+  details?: unknown;
+  headers?: Record<string, string>;
+}
+
 export function errorResponse(
   code: string,
   message: string,
   status = 400,
-  details?: unknown
+  options?: ErrorResponseOptions
 ) {
+  const { details, headers } = options ?? {};
   const body: ApiFailure = {
     ok: false,
     error: details ? { code, message, details } : { code, message },
   };
-  return NextResponse.json(body, { status });
+  return NextResponse.json(body, { status, headers });
 }
 

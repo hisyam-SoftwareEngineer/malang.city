@@ -1,0 +1,8 @@
+[
+  { "attempts": 0, "limit": 5, "windowSec": 60, "elapsedSec": 30, "expected": "allowed" },
+  { "attempts": 4, "limit": 5, "windowSec": 60, "elapsedSec": 30, "expected": "allowed" },
+  { "attempts": 5, "limit": 5, "windowSec": 60, "elapsedSec": 30, "expected": "limited" },
+  { "attempts": 9, "limit": 5, "windowSec": 60, "elapsedSec": 61, "expected": "window_fresh_allowed" },
+  { "attempts": 20, "limit": 20, "windowSec": 60, "elapsedSec": 10, "expected": "limited" },
+  { "attempts": 19, "limit": 20, "windowSec": 60, "elapsedSec": 10, "expected": "allowed" }
+]
