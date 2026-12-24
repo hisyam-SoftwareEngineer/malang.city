@@ -57,7 +57,6 @@ describe("computeNormalisedHash — punctuation stripping", () => {
 
 describe("computeNormalisedHash — PII stripped before hashing", () => {
   it("strips phone number before hashing so embedding phone does not change hash", () => {
-    const clean = computeNormalisedHash("apakah ada nomor yang bisa dihubungi");
     const withPhone = computeNormalisedHash(
       "apakah ada nomor yang bisa dihubungi 081234567890",
     );

@@ -46,6 +46,7 @@ model User {
   sessions         Session[]
   emailVerifTokens EmailVerificationToken[]
   passwordResets   PasswordResetToken[]
+  verificationVisits VerificationVisit[]
 }
 
 // US-35: Explicit opt-in consent log for accessibility / health preferences (UU PDP compliance)

@@ -51,6 +51,7 @@ model Place {
   accessibility    AccessibilityProfile?
   claims           BusinessClaim[]
   merchantEvents   MerchantAnalyticsEvent[]
+  verificationVisits VerificationVisit[]
 
   @@index([districtId, categoryId])
   @@index([verificationStatus])
@@ -67,5 +68,24 @@ model AccessibilityProfile {
   disabledParking      Boolean @default(false)
   notesId              String?
   notesEn              String?
+}
+
+// A.4.3: Verification visits by curator staff (on_site, phone, owner_submission)
+// Records cost and effort per visit for OB-3 throughput measurement.
+model VerificationVisit {
+  id             String   @id @default(cuid())
+  placeId        String
+  place          Place    @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  method         String   // "on_site" | "phone" | "owner_submission"
+  verifiedById   String?
+  verifiedBy     User?    @relation(fields: [verifiedById], references: [id], onDelete: SetNull)
+  visitedAt      DateTime @default(now())
+  cashCostIdr    Int?
+  // OB-3: JSON record of effort_minutes per step for curator throughput measurement
+  effortMinutesJson Json?
+  createdAt      DateTime @default(now())
+
+  @@index([placeId])
+  @@index([visitedAt])
 }
 
