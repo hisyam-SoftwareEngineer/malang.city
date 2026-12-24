@@ -20,6 +20,39 @@ if (!connectionString) {
 const adapter = new PrismaPg({ connectionString });
 const prisma = new PrismaClient({ adapter });
 
+async function seedAdminUser(prisma: PrismaClient): Promise<void> {
+  const adminEmail = process.env.DEV_ADMIN_EMAIL ?? "admin@malang.city.local";
+  const adminPassword = process.env.DEV_ADMIN_PASSWORD;
+  if (!adminPassword || adminPassword.length < 8) {
+    console.warn(
+      "[SEED] DEV_ADMIN_PASSWORD belum diset (min 8 karakter) — admin bootstrap DILEWATI. Contoh ada di .env.example."
+    );
+    return;
+  }
+  const { Argon2PasswordHasher } = await import(
+    "../src/modules/auth/infra/password-hasher"
+  );
+  const hasher = new Argon2PasswordHasher();
+  const passwordHash = await hasher.hash(adminPassword);
+  await prisma.user.upsert({
+    where: { email: adminEmail },
+    update: {
+      passwordHash,
+      role: "admin",
+      emailVerifiedAt: new Date(),
+      deletedAt: null,
+    },
+    create: {
+      email: adminEmail,
+      passwordHash,
+      role: "admin",
+      preferredLocale: "id",
+      emailVerifiedAt: new Date(),
+    },
+  });
+  console.log(`[SEED] Admin bootstrap OK: ${adminEmail} (password tidak dicetak)`);
+}
+
 async function main() {
   console.log("Seeding Kota Malang reference districts & categories (DEV ONLY)...");
 
@@ -55,36 +88,7 @@ async function main() {
   }
 
   // ── S2 Akun: bootstrap admin pertama (DEV ONLY — guard produksi di atas) ──
-  const adminEmail = process.env.DEV_ADMIN_EMAIL ?? "admin@malang.city.local";
-  const adminPassword = process.env.DEV_ADMIN_PASSWORD;
-  if (!adminPassword || adminPassword.length < 8) {
-    console.warn(
-      "[SEED] DEV_ADMIN_PASSWORD belum diset (min 8 karakter) — admin bootstrap DILEWATI. Contoh ada di .env.example."
-    );
-  } else {
-    const { Argon2PasswordHasher } = await import(
-      "../src/modules/auth/infra/password-hasher"
-    );
-    const hasher = new Argon2PasswordHasher();
-    const passwordHash = await hasher.hash(adminPassword);
-    await prisma.user.upsert({
-      where: { email: adminEmail },
-      update: {
-        passwordHash,
-        role: "admin",
-        emailVerifiedAt: new Date(),
-        deletedAt: null,
-      },
-      create: {
-        email: adminEmail,
-        passwordHash,
-        role: "admin",
-        preferredLocale: "id",
-        emailVerifiedAt: new Date(),
-      },
-    });
-    console.log(`[SEED] Admin bootstrap OK: ${adminEmail} (password tidak dicetak)`);
-  }
+  await seedAdminUser(prisma);
 
   console.log("Seed complete.");
 }

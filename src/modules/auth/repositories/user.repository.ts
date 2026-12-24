@@ -46,5 +46,6 @@ export async function updateUserConsent(
   return prisma.user.update({
     where: { id: userId },
     data: { consentVersion, ageConfirmedAt },
+    select: { id: true },
   });
 }

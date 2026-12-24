@@ -8,6 +8,7 @@
  */
 
 import { config } from "dotenv";
+import type { Env } from "../src/shared/lib/env";
 config();
 
 interface Check {
@@ -76,26 +77,53 @@ async function main() {
 
   console.log("\n=== ENV CHECK — malang.city ===\n");
 
+  checkAppVars(env);
+  checkDatabaseVars(env);
+  checkSupabaseVars(env);
+  const authOk = checkAuthCryptoVars(env);
+  checkAiGuideVars(env);
+  checkAuthRuntimeVars(env);
+  checkOptionalVars(env);
+
+  console.log("\n──────────────────────────────────");
+
+  if (!authOk) {
+    console.error(
+      "\n✗ ENV TIDAK LENGKAP — jalankan panduan setup di MalangCity/docs/SECURITY-RUNBOOK.md\n"
+    );
+    process.exit(1);
+  }
+
+  console.log("\n✓ ENV OK — semua variabel wajib terpenuhi\n");
+}
+
+function checkAppVars(env: Env): void {
   console.log("── Aplikasi ──");
   runChecks([
     { key: "NODE_ENV",             value: env.NODE_ENV,             required: true },
     { key: "NEXT_PUBLIC_APP_URL",  value: env.NEXT_PUBLIC_APP_URL,  required: true },
   ]);
+}
 
+function checkDatabaseVars(env: Env): void {
   console.log("\n── Database ──");
   runChecks([
     { key: "DATABASE_URL",         value: env.DATABASE_URL,         required: true },
   ]);
+}
 
+function checkSupabaseVars(env: Env): void {
   console.log("\n── Supabase ──");
   runChecks([
     { key: "NEXT_PUBLIC_SUPABASE_URL",      value: env.NEXT_PUBLIC_SUPABASE_URL,      required: true },
     { key: "NEXT_PUBLIC_SUPABASE_ANON_KEY", value: env.NEXT_PUBLIC_SUPABASE_ANON_KEY, required: true },
     { key: "SUPABASE_SERVICE_ROLE_KEY",     value: env.SUPABASE_SERVICE_ROLE_KEY,     required: true },
   ]);
+}
 
+function checkAuthCryptoVars(env: Env): boolean {
   console.log("\n── Auth — kunci kriptografi (S2 Akun) ──");
-  const authOk = runChecks([
+  return runChecks([
     {
       key: "MALANG_USER_REF_KEY",
       value: env.MALANG_USER_REF_KEY,
@@ -111,7 +139,9 @@ async function main() {
       note: "AK-07 MFA TOTP",
     },
   ]);
+}
 
+function checkAiGuideVars(env: Env): void {
   console.log("\n── AI Guide ──");
   runChecks([
     { key: "AI_DAILY_QUOTA",         value: String(env.AI_DAILY_QUOTA),         required: true,  note: "default 20" },
@@ -120,7 +150,9 @@ async function main() {
     { key: "AI_PROVIDER_BASE_URL",   value: env.AI_PROVIDER_BASE_URL,           required: true,  note: "default https://api.openai.com/v1 (Q-29a)" },
     { key: "AI_PROVIDER_MODEL",      value: env.AI_PROVIDER_MODEL,              required: true,  note: "default gpt-4o-mini (Q-29a)" },
   ]);
+}
 
+function checkAuthRuntimeVars(env: Env): void {
   console.log("\n── Auth — konfigurasi runtime S2 (default dari env.ts) ──");
   runChecks([
     { key: "MALANG_SESSION_IDLE_MINUTES_USER",  value: String(env.MALANG_SESSION_IDLE_MINUTES_USER),  required: false, note: "default 60" },
@@ -132,7 +164,9 @@ async function main() {
     { key: "MALANG_LOGIN_MAX_ATTEMPTS",         value: String(env.MALANG_LOGIN_MAX_ATTEMPTS),         required: false, note: "default 5/menit" },
     { key: "EMAIL_REQUIRE_MX",                  value: String(env.EMAIL_REQUIRE_MX),                   required: false, note: "true = MX domain wajib saat signup/forgot" },
   ]);
+}
 
+function checkOptionalVars(env: Env): void {
   console.log("\n── Auth — bootstrap admin & email (opsional) ──");
   runChecks([
     { key: "DEV_ADMIN_PASSWORD", value: env.DEV_ADMIN_PASSWORD, required: false, minLength: 8, note: "prisma/seed.ts dev-only" },
@@ -147,17 +181,6 @@ async function main() {
     { key: "WHATSAPP_VERIFY_TOKEN", value: env.WHATSAPP_VERIFY_TOKEN, required: false, note: "MOD-08" },
     { key: "WHATSAPP_APP_SECRET",   value: env.WHATSAPP_APP_SECRET,   required: false, note: "MOD-08" },
   ]);
-
-  console.log("\n──────────────────────────────────");
-
-  if (!authOk) {
-    console.error(
-      "\n✗ ENV TIDAK LENGKAP — jalankan panduan setup di MalangCity/docs/SECURITY-RUNBOOK.md\n"
-    );
-    process.exit(1);
-  }
-
-  console.log("\n✓ ENV OK — semua variabel wajib terpenuhi\n");
 }
 
 main().catch((e) => {

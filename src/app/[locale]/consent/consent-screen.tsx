@@ -24,40 +24,38 @@ async function postConsent(): Promise<boolean> {
   return body.ok === true;
 }
 
-export function ConsentScreen({ locale, labels }: Props) {
+function useConsentSubmit(locale: SupportedLocale) {
   const router = useRouter();
   const [ageChecked, setAgeChecked] = useState(false);
   const [showError, setShowError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleAccept() {
-    if (!ageChecked) {
-      setShowError(true);
-      return;
-    }
+    if (!ageChecked) { setShowError(true); return; }
     setSubmitting(true);
     const ok = await postConsent();
     setSubmitting(false);
-    if (ok) {
-      router.push(`/${locale}/guide`);
-    }
+    if (ok) router.push(`/${locale}/guide`);
   }
 
-  function handleDecline() {
-    router.push(`/${locale}/`);
-  }
+  function handleDecline() { router.push(`/${locale}/`); }
 
   function handleCheckChange(e: ChangeEvent<HTMLInputElement>) {
     setAgeChecked(e.target.checked);
     if (e.target.checked) setShowError(false);
   }
 
+  return { ageChecked, showError, submitting, handleAccept, handleDecline, handleCheckChange };
+}
+
+export function ConsentScreen({ locale, labels }: Props) {
+  const { ageChecked, showError, submitting, handleAccept, handleDecline, handleCheckChange } =
+    useConsentSubmit(locale);
+
   return (
     <main className="mx-auto max-w-md px-4 py-10">
       <h1 className="text-2xl font-bold text-gray-900">{labels.title}</h1>
-
       <p className="mt-4 text-gray-700">{labels.privacySummary}</p>
-
       <div className="mt-6 flex items-start gap-3">
         <input
           id="age-declaration"
@@ -71,7 +69,6 @@ export function ConsentScreen({ locale, labels }: Props) {
           {labels.ageDeclaration}
         </label>
       </div>
-
       {showError ? (
         <p
           id="age-error"
@@ -81,7 +78,6 @@ export function ConsentScreen({ locale, labels }: Props) {
           {labels.required}
         </p>
       ) : null}
-
       <div className="mt-8 flex flex-col gap-3">
         <button
           type="button"
@@ -91,7 +87,6 @@ export function ConsentScreen({ locale, labels }: Props) {
         >
           {submitting ? "…" : labels.accept}
         </button>
-
         <button
           type="button"
           onClick={handleDecline}

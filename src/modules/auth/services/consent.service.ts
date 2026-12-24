@@ -1,10 +1,9 @@
 /**
  * S2 Akun — Consent Service (Q-55).
- * Orchestrates ConsentLog creation + User.consentVersion update.
+ * Orchestrates ConsentLog creation + User.consentVersion update atomically.
  */
 import { recordConsent } from "@/modules/auth/domain/consent";
-import { createConsentLog } from "@/modules/auth/repositories/consent.repository";
-import { updateUserConsent } from "@/modules/auth/repositories/user.repository";
+import { saveConsentAtomic } from "@/modules/auth/repositories/consent.repository";
 
 export async function saveUserConsent(input: {
   userId: string;
@@ -12,6 +11,10 @@ export async function saveUserConsent(input: {
   purpose: string;
 }): Promise<void> {
   const consentData = recordConsent(input);
-  await createConsentLog(consentData);
-  await updateUserConsent(input.userId, input.policyVersion, new Date());
+  await saveConsentAtomic({
+    userId: consentData.userId,
+    purpose: consentData.purpose,
+    policyVersion: consentData.policyVersion,
+    grantedAt: consentData.grantedAt,
+  });
 }
