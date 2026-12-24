@@ -60,6 +60,20 @@ export const dictionaries = {
       privacyBody:
         "Ringkasan privasi akan diisi konten hukum final. Prinsip inti: email hanya untuk akun dan verifikasi; IP hanya tersimpan sebagai hash untuk pembatasan penyalahgunaan; data dapat dihapus melalui fitur hapus akun.",
     },
+    ai: {
+      // D2a (Q-59): banner konversi setelah kuota sesi anonim habis.
+      anonQuotaReached:
+        "Simpan percakapan & dapatkan lebih banyak pertanyaan — masuk dengan Google.",
+    },
+    consent: {
+      title: "Persetujuan & Deklarasi Usia",
+      privacySummary:
+        "MalangCity mengumpulkan email dan data penggunaan untuk layanan direktori dan AI Guide. Data tidak dijual ke pihak ketiga. Anda berhak menghapus akun beserta seluruh data Anda kapan saja.",
+      ageDeclaration: "Saya menyatakan berusia 18 tahun ke atas",
+      accept: "Setuju & Lanjutkan",
+      decline: "Tolak (AI Guide dikunci)",
+      required: "Anda harus mencentang deklarasi usia untuk melanjutkan.",
+    },
   },
   en: {
     brand: "MalangCity",
@@ -113,6 +127,20 @@ export const dictionaries = {
       privacyTitle: "Privacy Policy",
       privacyBody:
         "Final legal copy pending. Core principles: email is used only for account and verification; IP is stored only as a hash for abuse protection; data can be removed via account deletion.",
+    },
+    ai: {
+      // D2a (Q-59): conversion banner after anonymous session quota is exhausted.
+      anonQuotaReached:
+        "Save your conversation & get more questions — sign in with Google.",
+    },
+    consent: {
+      title: "Consent & Age Declaration",
+      privacySummary:
+        "MalangCity collects your email and usage data to provide the directory and AI Guide service. Your data is never sold to third parties. You may delete your account and all associated data at any time.",
+      ageDeclaration: "I confirm I am 18 years of age or older",
+      accept: "Accept & Continue",
+      decline: "Decline (AI Guide will be locked)",
+      required: "You must check the age declaration to continue.",
     },
   },
 } as const;

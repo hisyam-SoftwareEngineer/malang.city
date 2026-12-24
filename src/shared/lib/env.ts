@@ -36,6 +36,23 @@ const envSchema = z.object({
   // Nilai [Asumsi: 20; pemilik: Hisyam]. Config, bukan hardcode.
   AI_DAILY_QUOTA: z.coerce.number().int().positive().default(20),
 
+  // D2a (Q-59): kuota AI gratis per sesi anonim QR (progressive disclosure).
+  // Satu kuota per sesi; setelah habis → outcome: 'auth_required' + banner konversi.
+  // Nilai [Asumsi: 1; pemilik: Hisyam]. Config, bukan hardcode.
+  AI_ANON_QUOTA: z.coerce.number().int().positive().default(1),
+
+  // Q-30 (Privacy by Design): retensi pesan chat AI.
+  // AI_MESSAGE_RETENTION_DAYS: hari sebelum pesan dihapus otomatis.
+  //   0 = fail-closed (tidak ada pesan yang disimpan sampai kebijakan dikonfigurasi — I-8).
+  //   Nilai lain = hari retensi (mis. 30, 90). Semua dari konfigurasi, tidak hardcode.
+  //   [Asumsi: default 0; pemilik: Hisyam; keputusan legal menyusul Q-30].
+  AI_MESSAGE_RETENTION_DAYS: z.coerce.number().int().min(0).default(0),
+  // AI_MESSAGE_RETAIN_METADATA: true = simpan metadata (token, biaya, outcome) meski
+  //   content NULL (data minimisation). false = tidak ada baris sama sekali.
+  //   Default true agar pemantauan biaya tetap berjalan (I-8 hanya memblokir content).
+  //   [Asumsi: default true; pemilik: Hisyam].
+  AI_MESSAGE_RETAIN_METADATA: z.coerce.boolean().default(true),
+
   // MOD-03: AI Guide
   AI_PROVIDER_API_KEY: z.string().optional(),
   // AI_PROVIDER_BASE_URL: OpenAI-compatible endpoint (Q-29a). Wajib di non-test.
@@ -84,6 +101,11 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   GOOGLE_REDIRECT_URI: z.string().url().optional(),
+
+  // Q-55: versi kebijakan persetujuan aktif (age gate + layered consent).
+  // Nilai dicocokkan dengan users.consentVersion; mismatch → layar ulang persetujuan.
+  // Default "v1" agar lingkungan dev tidak memerlukan env tambahan.
+  CONSENT_POLICY_VERSION: z.string().min(1).default("v1"),
 });
 
 export const env = envSchema.parse({
@@ -96,6 +118,9 @@ export const env = envSchema.parse({
   MALANG_USER_REF_KEY: process.env.MALANG_USER_REF_KEY,
   MALANG_MFA_KEY: process.env.MALANG_MFA_KEY,
   AI_DAILY_QUOTA: process.env.AI_DAILY_QUOTA,
+  AI_ANON_QUOTA: process.env.AI_ANON_QUOTA,
+  AI_MESSAGE_RETENTION_DAYS: process.env.AI_MESSAGE_RETENTION_DAYS,
+  AI_MESSAGE_RETAIN_METADATA: process.env.AI_MESSAGE_RETAIN_METADATA,
   AI_PROVIDER_API_KEY: process.env.AI_PROVIDER_API_KEY,
   AI_PROVIDER_BASE_URL: process.env.AI_PROVIDER_BASE_URL,
   AI_PROVIDER_MODEL: process.env.AI_PROVIDER_MODEL,
@@ -123,6 +148,7 @@ export const env = envSchema.parse({
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
   GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
   GOOGLE_REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI,
+  CONSENT_POLICY_VERSION: process.env.CONSENT_POLICY_VERSION,
 });
 
 export type Env = z.infer<typeof envSchema>;

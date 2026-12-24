@@ -8,33 +8,68 @@
 //   G-08: subjectKey direname ke userRef — lebih eksplisit bahwa isi adalah HMAC user_ref,
 //         bukan userId mentah (NFR-PRIV-03). Panjang CHAR(64) sesuai hex(HMAC-SHA256).
 
+// D2a (Q-59): Progressive disclosure — sesi anonim diizinkan HANYA dari QR referral
+// (referral_sources.type IN ('hotel','homestay','agent')).
+// CHECK CONSTRAINT (deferred — migrasi DB diperlukan, lihat catatan di bawah):
+//   Tepat satu dari (userId, anonSessionHash) harus non-null.
+//   SQL: CHECK (
+//     (userId IS NOT NULL AND anonSessionHash IS NULL) OR
+//     (userId IS NULL AND anonSessionHash IS NOT NULL)
+//   )
+// DEFERRED: migrasi Prisma (addConstraint via rawQuery) tidak dijalankan di sesi ini
+//           karena memerlukan koneksi DB lokal. Developer wajib menjalankan:
+//           `npx prisma migrate dev --name anon_session_fields --config prisma7.config.ts`
 model AiChatSession {
-  id        String          @id @default(cuid())
-  // G-04: userId NOT NULL — D2 FINAL, tanpa akses anonim (NFR-AI-13)
-  userId    String
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  locale    String          @default("id")
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
-  messages  AiChatMessage[]
+  id              String          @id @default(cuid())
+  // G-04: userId NOT NULL untuk sesi pengguna login (D2 FINAL, NFR-AI-13).
+  // D2a: userId NULL bila anonSessionHash terisi (sesi anonim QR — Q-59).
+  userId          String?
+  user            User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // D2a: HMAC-SHA256(MALANG_USER_REF_KEY, referralCode) — hex 64 karakter (NFR-PRIV-03).
+  // NULL untuk sesi pengguna login.
+  anonSessionHash String?         @db.VarChar(64)
+  // D2a: kedaluwarsa sesi anonim. NULL untuk sesi pengguna login.
+  anonExpiresAt   DateTime?
+  locale          String          @default("id")
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  messages        AiChatMessage[]
 
   @@index([userId])
+  @@index([anonSessionHash])
 }
 
+// Q-30 (Privacy by Design): Data minimisation R0.
+// - content: NULL by default for R0 (data minimisation — tidak ada konten chat yang disimpan
+//   sampai kebijakan retensi dikonfigurasi dan disetujui ahli hukum; I-8 fail-closed).
+// - purgeAfter: tanggal hapus otomatis sesuai AI_MESSAGE_RETENTION_DAYS. NULL berarti
+//   retensi belum dikonfigurasi (fail-closed: baris tidak boleh terbentuk).
+// - userRef: pseudonim hex(HMAC-SHA256(key, userId)) — bukan userId mentah (NFR-PRIV-03).
+//   Disimpan di pesan agar memungkinkan purge per pengguna tanpa join ke session.
+// DEFERRED: migrasi DB diperlukan. Developer wajib menjalankan:
+//   npx prisma migrate dev --name chat_retention_fields --config prisma7.config.ts
 model AiChatMessage {
   id              String        @id @default(cuid())
   sessionId       String
   session         AiChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   role            String        // "user" | "assistant"
-  content         String
+  // content stored null in R0 until legal opinion confirms retention basis — see docs/legal/q30-q55-legal-brief.md
+  // content is null by default for R0 (data minimisation — I-8, Q-30).
+  // Diisi hanya bila AI_MESSAGE_RETENTION_DAYS > 0 dan AI_MESSAGE_RETAIN_METADATA = true.
+  content         String?
   citationsJson   Json?         // US-17: Verified Place IDs + lastVerifiedAt citations
   isFallback      Boolean       @default(false) // US-32: true when AI answers "tidak tahu"
   promptTokens    Int           @default(0) // US-34 cost tracking
   completionToken Int           @default(0)
   estimatedCostIdr Int          @default(0)
+  // Q-30: tanggal hapus otomatis. NULL = retensi belum dikonfigurasi (I-8 fail-closed).
+  purgeAfter      DateTime?
+  // Q-30: pseudonim user (NFR-PRIV-03). Disimpan agar purge per user tanpa join session.
+  userRef         String?       @db.VarChar(64)
   createdAt       DateTime      @default(now())
 
   @@index([sessionId])
+  @@index([purgeAfter])
 }
 
 // US-19, US-33, US-34: Per-account quota tracking & real-time cost guard

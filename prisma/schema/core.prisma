@@ -25,6 +25,11 @@ model User {
   mfaSecret       String?            // AK-07: terenkripsi (MALANG_MFA_KEY); NFR-PRIV-07
   mfaEnabledAt    DateTime?          // AK-07
   deletedAt       DateTime?          // soft-delete untuk rekonsiliasi audit (AK-10)
+  // 0=new contributor, 1=trusted (5+ approved, 0 rejected), 2=auto-approve with 48h veto window
+  trustLevel      Int       @default(0)
+  // null = consent not yet collected; set on consent screen completion
+  consentVersion  String?
+  ageConfirmedAt  DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
