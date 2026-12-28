@@ -1,0 +1,862 @@
+// =============================================================================
+// malang.city — Unified Prisma Schema
+// Generated: 2026-12-23
+//
+// This file SUPERSEDES and REPLACES:
+//   MalangCity/prisma/schema/core.prisma
+//   MalangCity/prisma/schema/ai-guide.prisma
+// Copy this file to MalangCity/prisma/schema.prisma (single-file schema)
+// and run: npx prisma migrate dev --name init_full_schema
+//
+// PK STRATEGY:
+//   gen_random_uuid() = UUID v4 for R0.
+//   For UUID v7 (time-sortable), install pg_uuidv7 extension and change to:
+//   @default(dbgenerated("uuid_generate_v7()"))
+//   Ref: https://github.com/fboulnois/pg_uuidv7
+//
+// MULTI-SCHEMA:
+//   Uses Prisma multiSchema preview feature.
+//   Each model carries @@schema("...") to match the SQL DDL.
+//
+// DB ENGINE:
+//   PostgreSQL via Supabase (pgbouncer transaction pooler, port 6543).
+//   No session-level state, no LISTEN/NOTIFY, no advisory locks.
+// =============================================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  schemas   = ["public", "direktori", "ai_guide", "akun", "tenant", "admin"]
+}
+
+// =============================================================================
+// SCHEMA: public
+// =============================================================================
+
+/// Core identity table. One row per registered account.
+/// Soft-delete: deletedAt set on account removal; PII columns nullified (AK-10).
+model User {
+  /// UUID v4 (gen_random_uuid). Upgrade to uuid_generate_v7() when pg_uuidv7 is confirmed.
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  /// PII — nullified on soft-delete (AK-10)
+  email             String?  @unique
+  /// PII — nullified on soft-delete
+  name              String?
+
+  /// G-01: String (not PG enum) for MySQL/Laravel portability.
+  /// Valid values: "admin" | "kurator" | "editor" | "pengguna"
+  /// Enforced by CHECK constraint in DDL; validated by Zod at service layer.
+  role              String   @default("pengguna")
+
+  preferredLocale   String   @default("id") @map("preferred_locale")
+
+  /// OAuth Google sub; PII — nullified on delete; unique across accounts
+  googleSub         String?  @unique @map("google_sub")
+
+  /// Argon2 hash; only for staff; NULL for Google-only users (AK-01a)
+  passwordHash      String?  @map("password_hash")
+
+  /// AK-01d: NULL = not yet verified
+  emailVerifiedAt   DateTime? @map("email_verified_at") @db.Timestamptz
+
+  /// AK-07: AES-encrypted with MALANG_MFA_KEY (NFR-PRIV-07). Nullified on delete.
+  mfaSecret         String?  @map("mfa_secret")
+  mfaEnabledAt      DateTime? @map("mfa_enabled_at") @db.Timestamptz
+
+  /// Soft-delete (AK-10). NULL = active.
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
+
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  // Relations
+  sessions              Session[]
+  emailVerifTokens      EmailVerificationToken[]
+  passwordResets        PasswordResetToken[]
+  mfaBackupCodes        MfaBackupCode[]
+  consentLogs           ConsentLog[]
+  verificationVisits    VerificationVisit[]
+  listingFactsReviewed  ListingFact[]         @relation("ListingFactReviewer")
+  listingMediaReviewed  ListingMedia[]        @relation("ListingMediaReviewer")
+  listingConsents       ListingConsent[]
+  changeRequestsResolved ChangeRequest[]      @relation("ChangeRequestResolver")
+  aiConversations       AiConversation[]
+  businessClaims        BusinessClaim[]       @relation("BusinessClaimUser")
+  businessClaimsVerified BusinessClaim[]      @relation("BusinessClaimVerifier")
+
+  @@map("users")
+  @@schema("public")
+}
+
+/// Server-side session store (AK-06).
+/// Token plaintext NEVER stored — only SHA-256 hash.
+/// ip_hash and userAgentHash are abuse audit only, NOT quota keys (NFR-PRIV-03/11).
+model Session {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// SHA-256(token_plaintext). Token lives only in HttpOnly Secure SameSite=Lax cookie.
+  tokenHash     String   @unique @map("token_hash")
+
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  lastActiveAt  DateTime @default(now()) @map("last_active_at") @db.Timestamptz
+  expiresAt     DateTime @map("expires_at") @db.Timestamptz
+
+  /// SHA-256(ip). Abuse audit ONLY. Never raw IP (NFR-PRIV-11). NOT a quota key.
+  ipHash        String?  @map("ip_hash")
+
+  /// SHA-256(user_agent). Abuse audit ONLY.
+  userAgentHash String?  @map("user_agent_hash")
+
+  @@index([userId])
+  @@map("sessions")
+  @@schema("public")
+}
+
+/// Single-use email verification tokens (AK-01d).
+/// Token plaintext NEVER stored — SHA-256 hash only.
+model EmailVerificationToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// SHA-256(token_plaintext); single-use
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+
+  /// Set when token is consumed — prevents replay
+  usedAt    DateTime? @map("used_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId])
+  @@map("email_verification_tokens")
+  @@schema("public")
+}
+
+/// Password reset tokens for staff (AK-11, rev 0.3).
+/// Token plaintext NEVER stored — SHA-256 hash only.
+/// New token invalidates old token (application logic: delete existing before insert).
+model PasswordResetToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// SHA-256(token_plaintext)
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  usedAt    DateTime? @map("used_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+  @@schema("public")
+}
+
+/// OTP login requests (AK-01c).
+/// emailHash = SHA-256(email). codeHash = Argon2(otp). No raw PII.
+model OtpRequest {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  /// SHA-256(email plaintext) — not raw email (NFR-PRIV-11)
+  emailHash String    @map("email_hash") @db.Char(64)
+
+  /// Argon2/bcrypt of OTP plaintext — plaintext never stored
+  codeHash  String    @map("code_hash")
+
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  usedAt    DateTime? @map("used_at") @db.Timestamptz
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([emailHash, expiresAt])
+  @@map("otp_requests")
+  @@schema("public")
+}
+
+/// MFA backup codes (AK-07). Argon2 hash; plaintext shown once at setup.
+model MfaBackupCode {
+  id       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId   String    @map("user_id") @db.Uuid
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Argon2 of backup code — plaintext never stored
+  codeHash String    @map("code_hash")
+
+  /// Set when code is consumed — single-use
+  usedAt   DateTime? @map("used_at") @db.Timestamptz
+
+  @@index([userId])
+  @@map("mfa_backup_codes")
+  @@schema("public")
+}
+
+/// Login rate-limit counters (AK-08). email_hash and ip_hash — no raw PII.
+model LoginAttempt {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  /// SHA-256(email) — no raw email
+  emailHash   String   @map("email_hash") @db.Char(64)
+
+  /// SHA-256(ip) — abuse protection only (NFR-PRIV-11)
+  ipHash      String   @map("ip_hash") @db.Char(64)
+
+  windowStart DateTime @map("window_start") @db.Timestamptz
+  count       Int      @default(1)
+
+  @@unique([emailHash, ipHash, windowStart])
+  @@index([emailHash, windowStart])
+  @@map("login_attempts")
+  @@schema("public")
+}
+
+/// Append-only audit trail (I-4).
+/// Application role must NOT have UPDATE/DELETE on this table.
+/// All admin and auth events are recorded here.
+model AuditLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  /// UTC time of the event (not insertion time — may differ if async)
+  occurredAt  DateTime @default(now()) @map("occurred_at") @db.Timestamptz
+
+  /// users.id of acting user, or "[deleted]" after account removal (AK-10 step 9)
+  actor       String
+
+  /// Semantic action: 'auth.login', 'listing.published', 'role.changed', etc.
+  action      String
+
+  subjectType String?  @map("subject_type")
+  subjectId   String?  @map("subject_id")
+
+  /// State before action (nullable for create events)
+  beforeJson  Json?    @map("before_json")
+
+  /// State after action (nullable for delete events)
+  afterJson   Json?    @map("after_json")
+
+  /// Correlates with API request for distributed tracing
+  requestId   String?  @map("request_id")
+
+  @@index([actor, occurredAt(sort: Desc)])
+  @@index([subjectType, subjectId, occurredAt(sort: Desc)])
+  @@index([action, occurredAt(sort: Desc)])
+  @@map("audit_logs")
+  @@schema("public")
+}
+
+/// Admin-tunable system configuration (key/value).
+model SystemConfig {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  /// Denormalised actor — allows config row to survive admin account deletion
+  updatedBy   String?  @map("updated_by")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("system_config")
+  @@schema("public")
+}
+
+/// Aggregated anonymous visitor metrics (US-22). Zero PII.
+model VisitorMetric {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  date          DateTime @db.Date
+  locale        String
+  originCountry String?  @map("origin_country")
+  visitCount    Int      @default(1) @map("visit_count")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([date, locale, originCountry])
+  @@map("visitor_metrics")
+  @@schema("public")
+}
+
+// =============================================================================
+// SCHEMA: akun
+// =============================================================================
+
+/// Explicit opt-in consent log per purpose per policy version (UU PDP, US-35).
+/// RLS: users see only their own rows.
+model ConsentLog {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose       String
+  policyVersion String    @map("policy_version")
+  granted       Boolean   @default(true)
+  grantedAt     DateTime  @default(now()) @map("granted_at") @db.Timestamptz
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz
+
+  @@index([userId, purpose, grantedAt(sort: Desc)])
+  @@map("consent_logs")
+  @@schema("akun")
+}
+
+// =============================================================================
+// SCHEMA: direktori
+// =============================================================================
+
+/// Kecamatan reference table. Seed data only.
+model District {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  slug      String    @unique
+  city      String    @default("Kota Malang")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  listings  Listing[]
+
+  @@map("districts")
+  @@schema("direktori")
+}
+
+/// Listing category reference (bilingual). slug used in filter URLs.
+model Category {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nameId    String    @map("name_id")
+  nameEn    String    @map("name_en")
+  slug      String    @unique
+  icon      String?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  listings  Listing[]
+
+  @@map("categories")
+  @@schema("direktori")
+}
+
+/// Free-form tag reference (bilingual).
+model Tag {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nameId    String       @map("name_id")
+  nameEn    String       @map("name_en")
+  slug      String       @unique
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  listingTags ListingTag[]
+
+  @@map("tags")
+  @@schema("direktori")
+}
+
+/// Defines all fact_key slugs with type, TTL, AI-visibility, and filter flags.
+model FactDefinition {
+  /// Natural slug PK, e.g. 'price_min_idr', 'has_prayer_room'
+  key                 String   @id
+  group               String
+  /// Valid values: text | int | bool | decimal | json
+  dataType            String   @map("data_type")
+  unit                String?
+  enumValues          String[] @map("enum_values")
+  labelId             String   @map("label_id")
+  labelEn             String   @map("label_en")
+  measurementProtocol String?  @map("measurement_protocol")
+  softTtlDays         Int?     @map("soft_ttl_days")
+  hardTtlDays         Int?     @map("hard_ttl_days")
+  /// Only facts with aiVisible=true are passed to LLM context (AUD-06, I-7)
+  aiVisible           Boolean  @default(false) @map("ai_visible")
+  filterable          Boolean  @default(false)
+  /// I-5: must be 0 rows with isSensitive=true at launch (boot-check)
+  isSensitive         Boolean  @default(false) @map("is_sensitive")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  listingFacts        ListingFact[]
+  onlineClaimChecks   OnlineClaimCheck[]
+
+  @@map("fact_definitions")
+  @@schema("direktori")
+}
+
+/// Core directory entity. One row per place/business.
+/// search_vector maintained by DB trigger. Freshness is calculated, not stored.
+model Listing {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug          String   @unique
+  categoryId    String   @map("category_id") @db.Uuid
+  category      Category @relation(fields: [categoryId], references: [id])
+  districtId    String   @map("district_id") @db.Uuid
+  district      District @relation(fields: [districtId], references: [id])
+  name          String
+  addressText   String?  @map("address_text")
+  /// DECIMAL(10,7) ≈ 1 cm precision. No automatic expiry.
+  lat           Decimal? @db.Decimal(10, 7)
+  lng           Decimal? @db.Decimal(10, 7)
+  publicPhone   String?  @map("public_phone")
+  publicWhatsapp String? @map("public_whatsapp")
+  /// Valid: draft | review | published | suspended | archived
+  publishState  String   @default("draft") @map("publish_state")
+  /// I-1: MUST be false in production. Boot-check enforced.
+  isDummy       Boolean  @default(false) @map("is_dummy")
+  /// Optimistic lock for concurrent editing (AUD-10)
+  rowVersion    Int      @default(0) @map("row_version")
+  /// GIN-indexed tsvector. Maintained by listings_search_vector_trigger.
+  searchVector  Unsupported("tsvector")? @map("search_vector")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  // Relations
+  listingFacts       ListingFact[]
+  listingHours       ListingOpeningHour[]
+  listingTranslations ListingTranslation[]
+  listingMedia       ListingMedia[]
+  listingConsents    ListingConsent[]
+  listingTags        ListingTag[]
+  verificationVisits VerificationVisit[]
+  changeRequests     ChangeRequest[]
+  businessClaims     BusinessClaim[]
+
+  @@index([categoryId])
+  @@index([districtId])
+  @@map("listings")
+  @@schema("direktori")
+}
+
+/// Verification events. listing_facts, listing_opening_hours, listing_media reference back to this.
+model VerificationVisit {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId        String    @map("listing_id") @db.Uuid
+  listing          Listing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  /// on_site | phone | owner_submission
+  method           String
+  verifiedBy       String?   @map("verified_by") @db.Uuid
+  verifier         User?     @relation(fields: [verifiedBy], references: [id], onDelete: SetNull)
+  visitedAt        DateTime  @map("visited_at") @db.Timestamptz
+  /// I-6: integer rupiah (transport, meals). OB-3 cost tracking.
+  cashCostIdr      Int?      @map("cash_cost_idr")
+  /// JSON map: { "travel": 30, "on_site": 90 } — OB-3 effort tracking
+  effortMinutesJson Json?    @map("effort_minutes_json")
+  notes            String?
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  // Relations
+  listingFacts      ListingFact[]
+  listingHours      ListingOpeningHour[]
+  listingMedia      ListingMedia[]
+  onlineClaimChecks OnlineClaimCheck[]
+
+  @@index([listingId])
+  @@index([verifiedBy])
+  @@index([listingId, visitedAt(sort: Desc)])
+  @@map("verification_visits")
+  @@schema("direktori")
+}
+
+/// APPEND-ONLY fact store (I-3).
+/// currentMarker=1 is active; NULL is historical (exploits NULL≠NULL in UNIQUE index).
+/// Application role must NOT have UPDATE/DELETE on this table.
+model ListingFact {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId      String            @map("listing_id") @db.Uuid
+  listing        Listing           @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  factKey        String            @map("fact_key")
+  factDefinition FactDefinition    @relation(fields: [factKey], references: [key])
+  valueText      String?           @map("value_text")
+  valueInt       Int?              @map("value_int")
+  valueBool      Boolean?          @map("value_bool")
+  valueDecimal   Decimal?          @map("value_decimal") @db.Decimal(15, 4)
+  valueJson      Json?             @map("value_json")
+  contextNote    String?           @map("context_note")
+  verificationId String            @map("verification_id") @db.Uuid
+  verification   VerificationVisit @relation(fields: [verificationId], references: [id])
+  /// UTC time the fact was observed. Used to calculate freshness.
+  observedAt     DateTime          @map("observed_at") @db.Timestamptz
+  /// 1=active, NULL=historical. UNIQUE(listingId,factKey,currentMarker) is in DDL.
+  currentMarker  Int?              @map("current_marker")
+  reviewedBy     String?           @map("reviewed_by") @db.Uuid
+  reviewer       User?             @relation("ListingFactReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  reviewedAt     DateTime?         @map("reviewed_at") @db.Timestamptz
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  // Relations
+  aiMessageSources AiMessageSource[]
+
+  @@index([listingId])
+  @@index([verificationId])
+  @@map("listing_facts")
+  @@schema("direktori")
+}
+
+/// APPEND-ONLY operating hours (I-3). Multiple rows per day for split hours.
+/// Holidays not modelled. AI must say "regular hours".
+model ListingOpeningHour {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId       String            @map("listing_id") @db.Uuid
+  listing         Listing           @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  /// ISO day: 1=Monday, 7=Sunday
+  dayOfWeek       Int               @map("day_of_week")
+  /// WIB local time (I-6). NOT UTC.
+  opensAt         DateTime?         @map("opens_at") @db.Time
+  closesAt        DateTime?         @map("closes_at") @db.Time
+  /// true when closes_at is on the next calendar day
+  closesNextDay   Boolean           @default(false) @map("closes_next_day")
+  /// true = closed on this day_of_week
+  isClosed        Boolean           @default(false) @map("is_closed")
+  verificationId  String            @map("verification_id") @db.Uuid
+  verification    VerificationVisit @relation(fields: [verificationId], references: [id])
+  observedAt      DateTime          @map("observed_at") @db.Timestamptz
+  /// 1=active, NULL=historical. Same semantics as ListingFact.currentMarker.
+  currentMarker   Int?              @map("current_marker")
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([listingId])
+  @@map("listing_opening_hours")
+  @@schema("direktori")
+}
+
+/// Bilingual content cache. source_hash used for cache invalidation (AUD-11).
+model ListingTranslation {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId     String   @map("listing_id") @db.Uuid
+  listing       Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  field         String
+  locale        String
+  text          String
+  /// human | machine — machine must label "terjemahan otomatis" in UI
+  origin        String
+  /// SHA-256 of source text. Differs if source changes → translation stale.
+  sourceHash    String   @map("source_hash")
+  /// NULL if origin='human'
+  modelId       String?  @map("model_id")
+  translatedAt  DateTime @default(now()) @map("translated_at") @db.Timestamptz
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([listingId, field, locale])
+  @@index([listingId])
+  @@map("listing_translations")
+  @@schema("direktori")
+}
+
+/// Media files for listings. sha256 for deduplication. EXIF stripped on upload.
+model ListingMedia {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId          String             @map("listing_id") @db.Uuid
+  listing            Listing            @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  sha256             String             @unique
+  storagePath        String             @map("storage_path")
+  mimeType           String             @map("mime_type")
+  altTextId          String?            @map("alt_text_id")
+  altTextEn          String?            @map("alt_text_en")
+  /// cover | interior | menu | exterior | other
+  purpose            String
+  verificationId     String?            @map("verification_id") @db.Uuid
+  verification       VerificationVisit? @relation(fields: [verificationId], references: [id], onDelete: SetNull)
+  privacyReviewedBy  String?            @map("privacy_reviewed_by") @db.Uuid
+  reviewer           User?              @relation("ListingMediaReviewer", fields: [privacyReviewedBy], references: [id], onDelete: SetNull)
+  privacyReviewedAt  DateTime?          @map("privacy_reviewed_at") @db.Timestamptz
+  /// Only true when consent publish_photos active AND privacy review done (I-7)
+  isPublic           Boolean            @default(false) @map("is_public")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([listingId])
+  @@map("listing_media")
+  @@schema("direktori")
+}
+
+/// Owner consent records. Three scope values only: verify | publish_text | publish_photos.
+model ListingConsent {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId   String    @map("listing_id") @db.Uuid
+  listing     Listing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  /// verify | publish_text | publish_photos
+  scope       String
+  grantedVia  String?   @map("granted_via")
+  recordedBy  String?   @map("recorded_by") @db.Uuid
+  recorder    User?     @relation(fields: [recordedBy], references: [id], onDelete: SetNull)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([listingId, scope])
+  @@map("listing_consents")
+  @@schema("direktori")
+}
+
+/// Many-to-many join: listings ↔ tags.
+model ListingTag {
+  listingId String  @map("listing_id") @db.Uuid
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  tagId     String  @map("tag_id") @db.Uuid
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([listingId, tagId])
+  @@index([tagId])
+  @@map("listing_tag")
+  @@schema("direktori")
+}
+
+/// Owner-submitted correction proposals (AUD-09). contact_encrypted purged after resolution.
+model ChangeRequest {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId         String    @map("listing_id") @db.Uuid
+  listing           Listing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  /// SHA-256 of single-use link token
+  tokenHash         String    @unique @map("token_hash")
+  payloadJson       Json      @map("payload_json")
+  /// pending | approved | rejected | needs_visit
+  status            String    @default("pending")
+  /// AES-encrypted owner contact info. Purged after resolution.
+  contactEncrypted  String?   @map("contact_encrypted")
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz
+  resolvedBy        String?   @map("resolved_by") @db.Uuid
+  resolver          User?     @relation("ChangeRequestResolver", fields: [resolvedBy], references: [id], onDelete: SetNull)
+  resolvedAt        DateTime? @map("resolved_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([listingId])
+  @@map("change_requests")
+  @@schema("direktori")
+}
+
+/// Cross-reference checks against online sources (H-01 demo stat).
+model OnlineClaimCheck {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  verificationId   String            @map("verification_id") @db.Uuid
+  verification     VerificationVisit @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  factKey          String            @map("fact_key")
+  factDefinition   FactDefinition    @relation(fields: [factKey], references: [key])
+  /// e.g. 'google_maps', 'instagram', 'official_website'
+  onlineSourceType String            @map("online_source_type")
+  onlineValueText  String?           @map("online_value_text")
+  matched          Boolean
+  checkedAt        DateTime          @map("checked_at") @db.Timestamptz
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([verificationId])
+  @@map("online_claim_checks")
+  @@schema("direktori")
+}
+
+// =============================================================================
+// SCHEMA: ai_guide
+// =============================================================================
+
+/// Digital Concierge QR codes (T-10). No PII. type enables D2a progressive disclosure.
+model ReferralSource {
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String          @unique
+  label       String
+  /// hotel | homestay | agent | campus | community | event | other
+  type        String
+  active      Boolean         @default(true)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  aiConversations AiConversation[]
+
+  @@map("referral_sources")
+  @@schema("ai_guide")
+}
+
+/// AI Guide chat sessions.
+/// D2 FINAL: userId NOT NULL. No anonymous AI access (NFR-AI-13).
+/// purgeAfter NOT NULL — fail-closed retention (I-8).
+model AiConversation {
+  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  /// D2 FINAL: NOT NULL. No anonymous AI access (NFR-AI-13, G-04).
+  userId           String          @map("user_id") @db.Uuid
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  locale           String          @default("id")
+
+  /// default | simple. Session context ONLY. NOT stored for future sessions (NFR-A11Y-03, G-02).
+  uiMode           String?         @map("ui_mode")
+
+  /// Coarse country code from Accept-Language / CDN. No raw IP (NFR-PRIV-11).
+  originCountry    String?         @map("origin_country")
+
+  referralSourceId String?         @map("referral_source_id") @db.Uuid
+  referralSource   ReferralSource? @relation(fields: [referralSourceId], references: [id], onDelete: SetNull)
+
+  consentVersion   String?         @map("consent_version")
+
+  /// I-8: NOT NULL. Fail-closed: row must NOT be created if retention policy unknown.
+  purgeAfter       DateTime        @map("purge_after") @db.Timestamptz
+
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  aiMessages       AiMessage[]
+
+  @@index([userId])
+  @@index([referralSourceId])
+  @@map("ai_conversations")
+  @@schema("ai_guide")
+}
+
+/// APPEND-ONLY AI message log (I-3).
+/// content ENCRYPTED at rest (NFR-PRIV-07). purgeAfter NOT NULL (I-8).
+/// outcome enum is frozen — do not add values without spec change.
+/// Application role must NOT have UPDATE/DELETE on this table.
+model AiMessage {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId       String         @map("session_id") @db.Uuid
+  session         AiConversation @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  /// user | assistant
+  role            String
+
+  /// AES-256-GCM encrypted at application layer (NFR-PRIV-07).
+  /// NULL when Q-30 retention policy not configured (I-8 fail-closed).
+  content         String?
+
+  /// answered | refused_no_data | refused_stale | blocked_policy | degraded_quota | error
+  outcome         String?
+
+  modelId         String?        @map("model_id")
+  promptVersion   String?        @map("prompt_version")
+
+  /// Deterministic hash of active published facts at answer time (A-25, NFR-AI-07).
+  /// Used as cache key: if corpus changes, cached answer is invalid.
+  corpusVersion   String?        @map("corpus_version")
+
+  tokensIn        Int?           @map("tokens_in")
+  tokensOut       Int?           @map("tokens_out")
+
+  /// I-6: integer rupiah estimated cost
+  estimatedCostIdr Int?          @map("estimated_cost_idr")
+
+  latencyMs       Int?           @map("latency_ms")
+
+  /// Per-claim validator results: [{fact_id, passed: bool}]
+  validatorResult Json?          @map("validator_result")
+
+  /// I-8: NOT NULL. Fail-closed on retention.
+  purgeAfter      DateTime       @map("purge_after") @db.Timestamptz
+
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  aiMessageSources AiMessageSource[]
+
+  @@index([sessionId, createdAt(sort: Desc)])
+  @@map("ai_messages")
+  @@schema("ai_guide")
+}
+
+/// Facts cited in an AI answer. factId is an immutable row (I-3 append-only guarantee).
+model AiMessageSource {
+  id                String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  messageId         String      @map("message_id") @db.Uuid
+  message           AiMessage   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  factId            String      @map("fact_id") @db.Uuid
+  fact              ListingFact @relation(fields: [factId], references: [id])
+  /// Freshness AT answer time — preserved even if data becomes stale later.
+  freshnessAtAnswer String?     @map("freshness_at_answer")
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([messageId])
+  @@map("ai_message_sources")
+  @@schema("ai_guide")
+}
+
+/// Per-account per-day AI quota counter.
+/// userRef = hex(HMAC-SHA256(MALANG_USER_REF_KEY, users.id)) — NEVER raw users.id (NFR-PRIV-03).
+model AiQuotaUsage {
+  /// hex(HMAC-SHA256(MALANG_USER_REF_KEY, users.id)). NOT users.id. 64-char hex.
+  userRef          String   @map("user_ref") @db.Char(64)
+
+  /// Date in Asia/Jakarta timezone (UTC date stored; app converts).
+  periodDate       DateTime @map("period_date") @db.Date
+
+  count            Int      @default(0)
+
+  /// Default from env.AI_DAILY_QUOTA (NFR-COST-01)
+  messageLimit     Int      @default(20) @map("message_limit")
+
+  /// Proactive warning flag (US-33)
+  warningSent      Boolean  @default(false) @map("warning_sent")
+
+  /// I-6: integer rupiah estimated daily cost
+  estimatedCostIdr Int      @default(0) @map("estimated_cost_idr")
+
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@id([userRef, periodDate])
+  @@index([userRef])
+  @@map("ai_quota_usage")
+  @@schema("ai_guide")
+}
+
+/// Unanswered query log (AD-03). Drives verification backlog.
+/// normalizedText may contain PII — treat as sensitive.
+model UnansweredQuery {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  /// SHA-256 of normalized+redacted query text
+  normalizedHash  String   @map("normalized_hash")
+
+  /// Heuristically redacted — NOT guaranteed PII-free. Never used raw in analytics.
+  normalizedText  String?  @map("normalized_text")
+
+  /// no_data | stale_data | out_of_scope | policy_block | validator_fail
+  reason          String
+
+  occurrences     Int      @default(1)
+  locale          String
+
+  /// open | resolved
+  status          String   @default("open")
+
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([normalizedHash, locale, reason])
+  @@map("unanswered_queries")
+  @@schema("ai_guide")
+}
+
+// =============================================================================
+// SCHEMA: tenant
+// =============================================================================
+
+/// Business ownership claims (T-01). Kurator approves. R0 scope.
+model BusinessClaim {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId   String    @map("listing_id") @db.Uuid
+  listing     Listing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation("BusinessClaimUser", fields: [userId], references: [id], onDelete: Cascade)
+  /// pending | verified | rejected
+  status      String    @default("pending")
+  claimedAt   DateTime  @default(now()) @map("claimed_at") @db.Timestamptz
+  verifiedAt  DateTime? @map("verified_at") @db.Timestamptz
+  verifiedBy  String?   @map("verified_by") @db.Uuid
+  verifier    User?     @relation("BusinessClaimVerifier", fields: [verifiedBy], references: [id], onDelete: SetNull)
+  notes       String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  packages    TenantPackage[]
+
+  @@index([listingId])
+  @@index([userId])
+  @@map("business_claims")
+  @@schema("tenant")
+}
+
+/// Paid packages tied to a business claim (T-02, R1+).
+/// I-6: priceIdr is integer rupiah.
+model TenantPackage {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  claimId   String        @map("claim_id") @db.Uuid
+  claim     BusinessClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  planCode  String        @map("plan_code")
+  /// PENDING | ACTIVE | EXPIRED
+  status    String        @default("PENDING")
+  /// I-6: integer rupiah
+  priceIdr  Int?          @map("price_idr")
+  startsAt  DateTime?     @map("starts_at") @db.Timestamptz
+  expiresAt DateTime?     @map("expires_at") @db.Timestamptz
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([claimId])
+  @@map("tenant_packages")
+  @@schema("tenant")
+}

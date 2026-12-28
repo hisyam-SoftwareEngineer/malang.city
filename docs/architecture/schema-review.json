@@ -1,0 +1,16 @@
+{
+  "verdict": "APPROVED",
+  "findings": [],
+  "fixed": [
+    "B-1: Added created_at TIMESTAMPTZ NOT NULL DEFAULT NOW() to public.system_config (SQL + Prisma)",
+    "B-2: Added created_at TIMESTAMPTZ NOT NULL DEFAULT NOW() to public.visitor_metrics (SQL + Prisma)",
+    "B-3: Added idx_listing_facts_reviewed_by partial index on direktori.listing_facts(reviewed_by)",
+    "B-4: Added idx_listing_hours_verification_id index on direktori.listing_opening_hours(verification_id)",
+    "B-5: Added idx_listing_media_verification_id partial index on direktori.listing_media(verification_id)",
+    "B-6: Added idx_listing_media_privacy_reviewed_by partial index on direktori.listing_media(privacy_reviewed_by)",
+    "B-7: Added idx_listing_consents_recorded_by partial index on direktori.listing_consents(recorded_by)",
+    "B-8: Added idx_change_requests_resolved_by partial index on direktori.change_requests(resolved_by)",
+    "B-9: Added idx_online_claim_checks_fact_key index on direktori.online_claim_checks(fact_key)",
+    "B-10: Added idx_business_claims_verified_by partial index on tenant.business_claims(verified_by)"
+  ]
+}
