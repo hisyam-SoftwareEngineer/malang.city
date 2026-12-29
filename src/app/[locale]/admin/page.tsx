@@ -15,6 +15,10 @@ interface PageProps {
 
 export const metadata: Metadata = { title: "Panel Admin — MalangCity" };
 
+// Halaman ini membaca sesi (`cookies()`) di server, jadi tidak bisa masuk shell statis
+// Cache Components. Opts out dari instant navigation: rute tetap blocking di server.
+export const instant = false;
+
 /** AK-03: deny-by-default — cek sesi + peran staf di server, bukan hanya UI. */
 export default async function AdminPage({ params }: PageProps) {
   const { locale: rawLocale } = await params;

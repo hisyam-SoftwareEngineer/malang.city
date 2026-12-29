@@ -15,6 +15,10 @@ interface PageProps {
 
 export const metadata: Metadata = { title: "AI Guide — MalangCity" };
 
+// Halaman ini membaca sesi (`cookies()`) di server, jadi tidak bisa masuk shell statis
+// Cache Components. Opts out dari instant navigation: rute tetap blocking di server.
+export const instant = false;
+
 /** D2 FINAL: AI Guide hanya untuk akun yang SUDAH LOGIN (NFR-AI-13) — cek di server. */
 export default async function GuidePage({ params }: PageProps) {
   const { locale: rawLocale } = await params;
