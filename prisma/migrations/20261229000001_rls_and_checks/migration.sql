@@ -1,0 +1,40 @@
+-- Security hardening for Supabase PostgREST exposure:
+-- Enable RLS (without FORCE) on all public tables so PostgREST anon/authenticated
+-- roles are denied by default, while Prisma (table owner role) continues working.
+
+ALTER TABLE "AiChatSession" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "AiChatMessage" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "AiQuotaUsage" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "TravelPass" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "User" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "ConsentLog" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "VisitorMetric" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "EmailVerificationToken" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "PasswordResetToken" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Session" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "MfaBackupCode" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "OtpRequest" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "LoginAttempt" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "District" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Category" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Place" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "AccessibilityProfile" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "VerificationVisit" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "AuditLog" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "ModerationAction" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "SensitiveChannel" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Ruang" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "RuangSupporter" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Report" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "ReportSupport" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "BusinessClaim" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "MerchantAnalyticsEvent" ENABLE ROW LEVEL SECURITY;
+
+-- Deferred constraint documented in prisma/schema/ai-guide.prisma (D2a / Q-59):
+-- Exactly one of ("userId", "anonSessionHash") must be non-null.
+ALTER TABLE "AiChatSession"
+  ADD CONSTRAINT "AiChatSession_owner_check"
+  CHECK (
+    ("userId" IS NOT NULL AND "anonSessionHash" IS NULL) OR
+    ("userId" IS NULL AND "anonSessionHash" IS NOT NULL)
+  );
