@@ -1,13 +1,13 @@
 import type { NextRequest } from "next/server";
-import { ZodError } from "zod";
 import {
   applySessionCookie,
-  AuthError,
+  ipHashFromHeaders,
   loginInputSchema,
   loginWithEmailPassword,
+  userAgentHashFromHeaders,
 } from "@/modules/auth";
-import { ipHashFromHeaders, userAgentHashFromHeaders } from "@/modules/auth";
 import { errorResponse, okResponse } from "@/shared/lib/api-response";
+import { handleApiError, parseJsonBody } from "@/shared/lib/error-handler";
 
 /** POST /api/v1/auth/login — login email+password (staf AK-01a; pengguna terverifikasi). */
 export async function POST(request: NextRequest) {
@@ -20,7 +20,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const parsed = loginInputSchema.parse(await request.json());
+    const body = await parseJsonBody(request);
+    if (!body.ok) return body.response;
+
+    const parsed = loginInputSchema.parse(body.data);
 
     const result = await loginWithEmailPassword({
       email: parsed.email,
@@ -38,17 +41,6 @@ export async function POST(request: NextRequest) {
     applySessionCookie(response, result.token, result.expiresAt);
     return response;
   } catch (error) {
-    if (error instanceof ZodError) {
-      return errorResponse("VALIDATION_ERROR", "Input tidak valid.", 400, {
-        details: error.flatten(),
-      });
-    }
-    if (error instanceof AuthError) {
-      const headers = error.retryAfterSeconds
-        ? { "Retry-After": String(error.retryAfterSeconds) }
-        : undefined;
-      return errorResponse(error.code, error.message, error.httpStatus, { headers });
-    }
-    return errorResponse("INTERNAL_ERROR", "Gagal memproses login.", 500);
+    return handleApiError(error, "auth/login", "Gagal memproses login.");
   }
 }

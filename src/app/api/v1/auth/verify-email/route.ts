@@ -1,6 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { verifyEmailToken } from "@/modules/auth";
+import { logSafeRouteError } from "@/shared/lib/error-handler";
 import { normalizeLocale } from "@/shared/types/common";
+
+function resolveLoginBaseUrl(request: NextRequest, locale: string): URL {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const base = configured || request.nextUrl.origin;
+  try {
+    return new URL(`/${locale}/login`, base);
+  } catch {
+    return new URL(`/${locale}/login`, request.nextUrl.origin);
+  }
+}
 
 /**
  * GET /api/v1/auth/verify-email?token=...&locale=id|en
@@ -11,17 +22,19 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const token = sp.get("token");
   const locale = normalizeLocale(sp.get("locale") ?? undefined);
+  const target = resolveLoginBaseUrl(request, locale);
 
-  let outcome: Awaited<ReturnType<typeof verifyEmailToken>> = "token_invalid";
-  if (token) {
-    outcome = await verifyEmailToken(token);
+  try {
+    const outcome = token ? await verifyEmailToken(token) : "token_invalid";
+    if (outcome === "verified") {
+      target.searchParams.set("verified", "1");
+    } else {
+      target.searchParams.set("error", outcome);
+    }
+  } catch (error) {
+    logSafeRouteError("auth/verify-email", error);
+    target.searchParams.set("error", "service_unavailable");
   }
 
-  const base = `${process.env.NEXT_PUBLIC_APP_URL ?? request.nextUrl.origin}/${locale}/login`;
-  const target =
-    outcome === "verified"
-      ? `${base}?verified=1`
-      : `${base}?error=${outcome}`;
-
-  return NextResponse.redirect(new URL(target));
+  return NextResponse.redirect(target);
 }

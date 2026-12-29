@@ -1,11 +1,7 @@
 import type { NextRequest } from "next/server";
-import { ZodError } from "zod";
-import {
-  AuthError,
-  resetPasswordInputSchema,
-  resetPasswordWithToken,
-} from "@/modules/auth";
+import { resetPasswordInputSchema, resetPasswordWithToken } from "@/modules/auth";
 import { errorResponse, okResponse } from "@/shared/lib/api-response";
+import { handleApiError, parseJsonBody } from "@/shared/lib/error-handler";
 
 /** POST /api/v1/auth/password/reset — set password baru + revoke semua sesi (FR-AK11-05). */
 export async function POST(request: NextRequest) {
@@ -18,7 +14,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const parsed = resetPasswordInputSchema.parse(await request.json());
+    const body = await parseJsonBody(request);
+    if (!body.ok) return body.response;
+
+    const parsed = resetPasswordInputSchema.parse(body.data);
 
     const result = await resetPasswordWithToken({
       token: parsed.token,
@@ -27,14 +26,6 @@ export async function POST(request: NextRequest) {
 
     return okResponse(result);
   } catch (error) {
-    if (error instanceof ZodError) {
-      return errorResponse("VALIDATION_ERROR", "Input tidak valid.", 400, {
-        details: error.flatten(),
-      });
-    }
-    if (error instanceof AuthError) {
-      return errorResponse(error.code, error.message, error.httpStatus);
-    }
-    return errorResponse("INTERNAL_ERROR", "Gagal memproses reset password.", 500);
+    return handleApiError(error, "auth/password/reset", "Gagal memproses reset password.");
   }
 }

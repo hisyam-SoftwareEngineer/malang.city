@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const envSchema = z.object({
+export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z
     .string()
@@ -16,7 +16,7 @@ const envSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
 
   // S2 Akun — kunci HMAC user_ref (NFR-SEC-07, G-05)
-  // Wajib: minimal 32 byte. Aplikasi gagal start bila tidak di-set.
+  // Wajib: minimal 32 byte. Aplikasi gagal saat runtime bila tidak di-set.
   // Dipakai: src/modules/auth/domain/user-ref.ts
   // Port Laravel: config('malang.user_ref_key') dari env('MALANG_USER_REF_KEY')
   MALANG_USER_REF_KEY: z
@@ -108,47 +108,118 @@ const envSchema = z.object({
   CONSENT_POLICY_VERSION: z.string().min(1).default("v1"),
 });
 
-export const env = envSchema.parse({
-  NODE_ENV: process.env.NODE_ENV,
-  DATABASE_URL: process.env.DATABASE_URL,
-  NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
-  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
-  MALANG_USER_REF_KEY: process.env.MALANG_USER_REF_KEY,
-  MALANG_MFA_KEY: process.env.MALANG_MFA_KEY,
-  AI_DAILY_QUOTA: process.env.AI_DAILY_QUOTA,
-  AI_ANON_QUOTA: process.env.AI_ANON_QUOTA,
-  AI_MESSAGE_RETENTION_DAYS: process.env.AI_MESSAGE_RETENTION_DAYS,
-  AI_MESSAGE_RETAIN_METADATA: process.env.AI_MESSAGE_RETAIN_METADATA,
-  AI_PROVIDER_API_KEY: process.env.AI_PROVIDER_API_KEY,
-  AI_PROVIDER_BASE_URL: process.env.AI_PROVIDER_BASE_URL,
-  AI_PROVIDER_MODEL: process.env.AI_PROVIDER_MODEL,
-  AI_DAILY_COST_CAP_IDR: process.env.AI_DAILY_COST_CAP_IDR,
-  WHATSAPP_VERIFY_TOKEN: process.env.WHATSAPP_VERIFY_TOKEN,
-  WHATSAPP_APP_SECRET: process.env.WHATSAPP_APP_SECRET,
-  MALANG_SESSION_IDLE_MINUTES_USER: process.env.MALANG_SESSION_IDLE_MINUTES_USER,
-  MALANG_SESSION_IDLE_MINUTES_ADMIN: process.env.MALANG_SESSION_IDLE_MINUTES_ADMIN,
-  MALANG_SESSION_MAX_DAYS: process.env.MALANG_SESSION_MAX_DAYS,
-  MALANG_EMAIL_VERIFY_TTL_HOURS: process.env.MALANG_EMAIL_VERIFY_TTL_HOURS,
-  MALANG_PASSWORD_RESET_TTL_MINUTES: process.env.MALANG_PASSWORD_RESET_TTL_MINUTES,
-  MALANG_PASSWORD_MIN_LENGTH: process.env.MALANG_PASSWORD_MIN_LENGTH,
-  MALANG_LOGIN_MAX_ATTEMPTS: process.env.MALANG_LOGIN_MAX_ATTEMPTS,
-  MALANG_LOGIN_WINDOW_MINUTES: process.env.MALANG_LOGIN_WINDOW_MINUTES,
-  MALANG_LOGIN_IP_MAX_ATTEMPTS: process.env.MALANG_LOGIN_IP_MAX_ATTEMPTS,
-  EMAIL_REQUIRE_MX: process.env.EMAIL_REQUIRE_MX,
-  EMAIL_OUTBOX_DIR: process.env.EMAIL_OUTBOX_DIR,
-  MAIL_HOST: process.env.MAIL_HOST,
-  MAIL_PORT: process.env.MAIL_PORT,
-  MAIL_USER: process.env.MAIL_USER,
-  MAIL_PASS: process.env.MAIL_PASS,
-  MAIL_FROM: process.env.MAIL_FROM,
-  DEV_ADMIN_PASSWORD: process.env.DEV_ADMIN_PASSWORD,
-  DEV_ADMIN_EMAIL: process.env.DEV_ADMIN_EMAIL,
-  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
-  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
-  GOOGLE_REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI,
-  CONSENT_POLICY_VERSION: process.env.CONSENT_POLICY_VERSION,
-});
-
 export type Env = z.infer<typeof envSchema>;
+
+/**
+ * Error konfigurasi env yang hanya memuat NAMA kunci bermasalah — tidak pernah
+ * mencetak nilai rahasia (NFR-PRIV-02/11).
+ */
+export class EnvValidationError extends Error {
+  readonly invalidKeys: string[];
+  readonly issues: Array<{ key: string; message: string }>;
+
+  constructor(issues: Array<{ key: string; message: string }>) {
+    const keys = [...new Set(issues.map((i) => i.key))];
+    super(`Environment configuration invalid for keys: ${keys.join(", ")}`);
+    this.name = "EnvValidationError";
+    this.invalidKeys = keys;
+    this.issues = issues;
+  }
+}
+
+function readRawEnv(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
+  return {
+    NODE_ENV: source.NODE_ENV,
+    DATABASE_URL: source.DATABASE_URL,
+    NEXT_PUBLIC_APP_URL: source.NEXT_PUBLIC_APP_URL,
+    NEXT_PUBLIC_SUPABASE_URL: source.NEXT_PUBLIC_SUPABASE_URL,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: source.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: source.SUPABASE_SERVICE_ROLE_KEY,
+    MALANG_USER_REF_KEY: source.MALANG_USER_REF_KEY,
+    MALANG_MFA_KEY: source.MALANG_MFA_KEY,
+    AI_DAILY_QUOTA: source.AI_DAILY_QUOTA,
+    AI_ANON_QUOTA: source.AI_ANON_QUOTA,
+    AI_MESSAGE_RETENTION_DAYS: source.AI_MESSAGE_RETENTION_DAYS,
+    AI_MESSAGE_RETAIN_METADATA: source.AI_MESSAGE_RETAIN_METADATA,
+    AI_PROVIDER_API_KEY: source.AI_PROVIDER_API_KEY,
+    AI_PROVIDER_BASE_URL: source.AI_PROVIDER_BASE_URL,
+    AI_PROVIDER_MODEL: source.AI_PROVIDER_MODEL,
+    AI_DAILY_COST_CAP_IDR: source.AI_DAILY_COST_CAP_IDR,
+    WHATSAPP_VERIFY_TOKEN: source.WHATSAPP_VERIFY_TOKEN,
+    WHATSAPP_APP_SECRET: source.WHATSAPP_APP_SECRET,
+    MALANG_SESSION_IDLE_MINUTES_USER: source.MALANG_SESSION_IDLE_MINUTES_USER,
+    MALANG_SESSION_IDLE_MINUTES_ADMIN: source.MALANG_SESSION_IDLE_MINUTES_ADMIN,
+    MALANG_SESSION_MAX_DAYS: source.MALANG_SESSION_MAX_DAYS,
+    MALANG_EMAIL_VERIFY_TTL_HOURS: source.MALANG_EMAIL_VERIFY_TTL_HOURS,
+    MALANG_PASSWORD_RESET_TTL_MINUTES: source.MALANG_PASSWORD_RESET_TTL_MINUTES,
+    MALANG_PASSWORD_MIN_LENGTH: source.MALANG_PASSWORD_MIN_LENGTH,
+    MALANG_LOGIN_MAX_ATTEMPTS: source.MALANG_LOGIN_MAX_ATTEMPTS,
+    MALANG_LOGIN_WINDOW_MINUTES: source.MALANG_LOGIN_WINDOW_MINUTES,
+    MALANG_LOGIN_IP_MAX_ATTEMPTS: source.MALANG_LOGIN_IP_MAX_ATTEMPTS,
+    EMAIL_REQUIRE_MX: source.EMAIL_REQUIRE_MX,
+    EMAIL_OUTBOX_DIR: source.EMAIL_OUTBOX_DIR,
+    MAIL_HOST: source.MAIL_HOST,
+    MAIL_PORT: source.MAIL_PORT,
+    MAIL_USER: source.MAIL_USER,
+    MAIL_PASS: source.MAIL_PASS,
+    MAIL_FROM: source.MAIL_FROM,
+    DEV_ADMIN_PASSWORD: source.DEV_ADMIN_PASSWORD,
+    DEV_ADMIN_EMAIL: source.DEV_ADMIN_EMAIL,
+    GOOGLE_CLIENT_ID: source.GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET: source.GOOGLE_CLIENT_SECRET,
+    GOOGLE_REDIRECT_URI: source.GOOGLE_REDIRECT_URI,
+    CONSENT_POLICY_VERSION: source.CONSENT_POLICY_VERSION,
+  };
+}
+
+let cachedEnv: Env | null = null;
+
+/**
+ * Validasi env secara eksplisit. Melempar EnvValidationError bila ada kunci wajib
+ * yang hilang atau tidak valid (hanya menampilkan nama kunci, bukan nilainya).
+ */
+export function validateEnv(source?: NodeJS.ProcessEnv): Env {
+  if (!source && cachedEnv) {
+    return cachedEnv;
+  }
+  const result = envSchema.safeParse(readRawEnv(source ?? process.env));
+  if (!result.success) {
+    const issues = result.error.issues.map((issue) => ({
+      key: issue.path.join(".") || "unknown",
+      message: issue.message,
+    }));
+    throw new EnvValidationError(issues);
+  }
+  if (!source) {
+    cachedEnv = result.data;
+  }
+  return result.data;
+}
+
+/** Hanya untuk pengujian unit agar cache env bisa di-reset antar kasus uji. */
+export function resetEnvCacheForTests(): void {
+  cachedEnv = null;
+}
+
+/**
+ * Lazy proxy agar `import { env } from "@/shared/lib/env"` tidak melempar error
+ * saat fase `next build` / `Collecting page data` (bila secret runtime belum disuntik).
+ * Validasi tetap fail-closed saat properti env pertama kali diakses di runtime.
+ */
+export const env: Env = new Proxy({} as Env, {
+  get(_target, prop) {
+    const parsed = validateEnv();
+    return parsed[prop as keyof Env];
+  },
+  has(_target, prop) {
+    return prop in validateEnv();
+  },
+  ownKeys() {
+    return Reflect.ownKeys(validateEnv());
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    const parsed = validateEnv();
+    const desc = Object.getOwnPropertyDescriptor(parsed, prop);
+    return desc ? { ...desc, configurable: true } : undefined;
+  },
+});

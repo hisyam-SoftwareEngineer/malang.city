@@ -115,9 +115,10 @@ export function applySessionCookie(
 }
 
 export function clearSessionCookie(response: NextResponse): void {
+  // Read NODE_ENV directly so clearing cookies never throws if unrelated env vars are invalid.
   response.cookies.set(SESSION_COOKIE, "", {
     httpOnly: true,
-    secure: env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
     maxAge: 0,

@@ -72,8 +72,9 @@ function runChecks(checks: Check[]): boolean {
 }
 
 async function main() {
-  // Muat env schema untuk memastikan Zod validation juga berjalan
-  const { env } = await import("../src/shared/lib/env");
+  // Muat env schema dan jalankan validasi Zod secara eksplisit (env proxy bersifat lazy)
+  const { validateEnv } = await import("../src/shared/lib/env");
+  const env = validateEnv();
 
   console.log("\n=== ENV CHECK — malang.city ===\n");
 

@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
-import { ZodError } from "zod";
 import { searchDirectoryPlaces } from "@/modules/directory";
-import { errorResponse, okResponse } from "@/shared/lib/api-response";
+import { okResponse } from "@/shared/lib/api-response";
+import { handleApiError } from "@/shared/lib/error-handler";
 
 /**
  * Reference Route Handler for MOD-02 (Directory).
@@ -29,9 +29,6 @@ export async function GET(request: NextRequest) {
 
     return okResponse(result.items, { pagination: result.pagination });
   } catch (error) {
-    if (error instanceof ZodError) {
-      return errorResponse("VALIDATION_ERROR", "Invalid query parameters", 400, { details: error.flatten() });
-    }
-    return errorResponse("INTERNAL_ERROR", "Failed to query directory places", 500);
+    return handleApiError(error, "directory", "Failed to query directory places");
   }
 }

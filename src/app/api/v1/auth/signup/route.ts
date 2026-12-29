@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
-import { ZodError } from "zod";
-import { AuthError, signupInputSchema, signupWithEmail } from "@/modules/auth";
+import { signupInputSchema, signupWithEmail } from "@/modules/auth";
 import { errorResponse, okResponse } from "@/shared/lib/api-response";
+import { handleApiError, parseJsonBody } from "@/shared/lib/error-handler";
 
 /** POST /api/v1/auth/signup — registrasi pengguna email+password (verifikasi email wajib). */
 export async function POST(request: NextRequest) {
@@ -14,7 +14,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const parsed = signupInputSchema.parse(await request.json());
+    const body = await parseJsonBody(request);
+    if (!body.ok) return body.response;
+
+    const parsed = signupInputSchema.parse(body.data);
 
     const result = await signupWithEmail({
       email: parsed.email,
@@ -24,14 +27,6 @@ export async function POST(request: NextRequest) {
 
     return okResponse(result);
   } catch (error) {
-    if (error instanceof ZodError) {
-      return errorResponse("VALIDATION_ERROR", "Input tidak valid.", 400, {
-        details: error.flatten(),
-      });
-    }
-    if (error instanceof AuthError) {
-      return errorResponse(error.code, error.message, error.httpStatus);
-    }
-    return errorResponse("INTERNAL_ERROR", "Gagal memproses pendaftaran.", 500);
+    return handleApiError(error, "auth/signup", "Gagal memproses pendaftaran.");
   }
 }
