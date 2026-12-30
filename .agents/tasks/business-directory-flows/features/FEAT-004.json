@@ -1,0 +1,32 @@
+{
+  "id": "FEAT-004",
+  "type": "chore",
+  "description": "Dev seed data and session-end documentation: extend prisma/seed.ts with realistic Klojen listings (so the public flow from FEAT-002 and the admin/verification workflow from FEAT-003 are demonstrable without manual data entry) plus dev kurator/editor staff accounts, document new env keys in .env.example only, and record fresh verification results and decision notes in docs/PROJECT_STATE.md per its conventions. Depends on FEAT-001..003 being complete; touches no runtime code paths used by production.",
+  "status": "pending",
+  "steps": [
+    "Edit prisma/seed.ts: keep the NODE_ENV=production exit guard and the DATABASE_URL check exactly as-is (US-36); generalize the admin seeding into a seedStaffUsers step that also bootstraps kurator and editor accounts using DEV_KURATOR_EMAIL/DEV_KURATOR_PASSWORD and DEV_EDITOR_EMAIL/DEV_EDITOR_PASSWORD (defaults kurator@malang.city.local / editor@malang.city.local), same ≥8-char password warning and upsert shape as the existing seedAdminUser; roles kurator/editor, emailVerifiedAt set, preferredLocale id.",
+    "Add a seedPlaces step to prisma/seed.ts: upsert ~12 real Klojen places by slug across the seeded district klojen and the seeded categories, each with name, descriptionId plus descriptionEn, address, latitude/longitude (realistic Malang coordinates), openingHoursJson fragments ({ days: [...], open: \"08:00\", close: \"21:00\" } shape is free-form JSON — keep it small and consistent), isHalal/hasParking, a linked AccessibilityProfile (upsert keyed by the unique placeId) with a mix of wheelchairAccessible/accessibleToilet/rampAvailable/disabledParking and short notesId, and a deliberate verificationStatus mix: mostly VERIFIED with lastVerifiedAt within the last weeks, plus exactly one UNVERIFIED, one PENDING and one EXPIRED (with an older lastVerifiedAt) so the admin workflow and D4 hiding are both demonstrable; every seeded row isDummySeed: false.",
+    "For each VERIFIED seeded place also create one VerificationVisit row (method on_site or phone, verifiedById of the seeded kurator when available, small cashCostIdr and effortMinutesJson { total: n }) and one AuditLog row (entityType PLACE, action STATUS_CHANGED, newStatus VERIFIED) — inserts only; use create-or-skip-if-exists logic so re-running the seed stays idempotent (e.g. check count by placeId+action before inserting).",
+    "Append the new dev-only bootstrap keys to .env.example as commented entries next to the existing DEV_ADMIN_* block: DEV_KURATOR_EMAIL, DEV_KURATOR_PASSWORD, DEV_EDITOR_EMAIL, DEV_EDITOR_PASSWORD, with the same 'JANGAN set di produksi' warning. Do not create or modify .env.",
+    "Edit docs/PROJECT_STATE.md per its own instructions: bump the header date; refresh the verification table with fresh results of npx prisma validate --config prisma7.config.ts, npm run lint, npm run typecheck, npm run test (record the file/test counts actually observed), npm run build; append decision-log entries recording the implemented role matrix (admin all; kurator verify/field data; editor drafts only) sourced from docs/features/05-admin/overview.md and the D4 public default (verified-only listings; EXPIRED never shown publicly; unverified visible only in admin); add a new section under open/active items flagging for owner ratification: the role matrix confirmation, change-request approval deferred (S6 frozen), no public show_hard_stale switch added, seeded dev listings use isDummySeed false behind the production guard, and the Batch-2 middleware/proxy locale-redirect task remaining open (root-page redirect used instead).",
+    "Run the full verification sweep one final time on the completed feature set and make sure the recorded numbers match reality."
+  ],
+  "acceptance_criteria": [
+    "npm run db:seed against a migrated dev DB exits 0 and is safe to re-run (upsert/idempotent inserts).",
+    "npx prisma validate --config prisma7.config.ts remains valid and prisma/schema/** plus prisma/migrations/** are untouched (deployment-regression [DB-02] keeps passing).",
+    ".env remains untracked (git status --porcelain .env is empty) and .env.example is the only env file changed.",
+    "docs/PROJECT_STATE.md reflects this session: fresh command results, the new routes (public /places, /places/[slug]; admin /admin, /admin/places*, /api/admin/places*), and the flagged owner decisions.",
+    "The full verification contract passes: npm run lint, npm run typecheck, npm run test, npm run build."
+  ],
+  "verification": [
+    "npm run db:seed",
+    "npx prisma validate --config prisma7.config.ts",
+    "npm run test",
+    "npm run lint",
+    "npm run typecheck",
+    "npm run build",
+    "git status --porcelain .env"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
       isHalal: boolParam(sp, "isHalal"),
       hasParking: boolParam(sp, "hasParking"),
       wheelchairAccessible: boolParam(sp, "wheelchairAccessible"),
-      verifiedOnly: sp.get("verifiedOnly") === "true",
+      verifiedOnly: boolParam(sp, "verifiedOnly"),
       page: sp.get("page") ? Number(sp.get("page")) : 1,
       limit: sp.get("limit") ? Number(sp.get("limit")) : 12,
     });

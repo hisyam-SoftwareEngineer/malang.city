@@ -1,4 +1,5 @@
 import { prisma } from "@/shared/lib/prisma";
+import { publicVerificationFilter } from "../domain/place-visibility";
 import type { PlaceQueryInput } from "../schemas/place-query.schema";
 
 /**
@@ -10,7 +11,7 @@ export async function findPlaces(input: PlaceQueryInput) {
 
   const where = {
     isDummySeed: false, // US-36 extra safeguard
-    ...(input.verifiedOnly ? { verificationStatus: "VERIFIED" as const } : {}),
+    ...publicVerificationFilter(input.verifiedOnly), // D4: EXPIRED never public
     ...(input.isHalal ? { isHalal: true } : {}),
     ...(input.hasParking ? { hasParking: true } : {}),
     ...(input.district ? { district: { slug: input.district } } : {}),
@@ -46,3 +47,18 @@ export async function findPlaces(input: PlaceQueryInput) {
   return { items, total };
 }
 
+/** Detail publik berdasarkan slug — hanya place VERIFIED (D4). */
+export async function findPublicPlaceBySlug(slug: string) {
+  return prisma.place.findFirst({
+    where: {
+      slug,
+      isDummySeed: false, // US-36 extra safeguard
+      ...publicVerificationFilter(true),
+    },
+    include: {
+      district: true,
+      category: true,
+      accessibility: true,
+    },
+  });
+}

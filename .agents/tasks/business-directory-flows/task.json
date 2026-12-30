@@ -1,0 +1,7 @@
+{
+  "task_id": "task-business-directory-flows",
+  "task_description": "Turn the pre-MVP MalangCity repo into a usable business-directory web app with two separated flows: a public locale-aware listing browse/search/detail flow requiring no login, and an admin/kurator/editor area with listing CRUD, a verification workflow, and a dashboard. Build on the existing auth (opaque sessions, roles admin|kurator|editor|pengguna), directory search service + Zod query schema, D4 verified-only/expired-hidden defaults, bilingual dictionary, Tailwind, and { ok, data } / { ok, error } API envelopes. No schema changes; no new frameworks.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004"],
+  "blocked_reason": null
+}

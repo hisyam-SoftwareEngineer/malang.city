@@ -1,0 +1,33 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Public user flow UI: replace the developer module-map homepage with a locale redirect into a real public listing browser. Adds /{locale}/places (search + filters q, district, category, isHalal, hasParking, wheelchairAccessible, pagination, all without login) and /{locale}/places/{slug} (detail with verification date, accessibility notes, Google Maps link per D3), a static public nav in the locale layout (no admin link — flows separated in navigation), and bilingual dictionary strings. Depends on FEAT-001's exported services/schemas/domain helpers. Keeps the AI Guide placeholder page untouched.",
+  "status": "pending",
+  "steps": [
+    "Before writing page code, read the Next 16 guides under node_modules/next/dist/docs/01-app/: 01-getting-started/06-fetching-data.md, 02-guides/instant-navigation.md and 02-guides/authentication-with-cache-components.md — params/searchParams are Promises, and routes reading searchParams/DB set `export const instant = false` (precedent: src/app/[locale]/login/page.tsx awaits both promises; src/app/[locale]/layout.tsx exports instant = false).",
+    "Replace src/app/page.tsx with a minimal server component that calls redirect(\"/id/places\") from next/navigation (default locale id per docs/PROJECT_STATE.md middleware task). Remove the MODULES developer map entirely.",
+    "Create src/modules/directory/components/place-filter-form.tsx (server component, no \"use client\"): a <form method=\"get\" action={`/${locale}/places`} containing a named text input q, selects named district and category (options passed in as props), and checkboxes named isHalal, hasParking, wheelchairAccessible with dictionary labels; include submit and reset buttons. Plain HTML keeps it elderly-friendly (K2) and needs no client JS.",
+    "Create src/modules/directory/components/place-card.tsx (server component): renders a place's name, category/district labels, halal/parking/wheelchair badges and a verified indicator, linking to `/${locale}/places/${place.slug}` via next/link.",
+    "Create src/app/[locale]/places/page.tsx: `export const instant = false;` await params and searchParams, normalizeLocale, getDictionary; build the query object from searchParams (strings; booleans as \"true\"), run searchDirectoryPlaces, render dict-tagged headings, the filter form (fed by listPublicDistricts/listPublicCategories), the result count, a place-card grid, an empty-state paragraph, and pagination links (`/${locale}/places?...&page=n`) preserving the current query string for totalPages > 1.",
+    "Create src/app/[locale]/places/[slug]/page.tsx: `export const instant = false;` await params; call getPublicPlaceBySlug(slug); catch DirectoryError with code place_not_found and call notFound() from next/navigation; render name, descriptionId/descriptionEn by locale (fall back to Indonesian content), address, halal/parking/verification badges with the lastVerifiedAt date (US-02), accessibility profile notes (US-18), opening-hours summary if openingHoursJson present, and a Google Maps anchor built from latitude/longitude (https://www.google.com/maps/search/?api=1&query=lat,lng — D3, render only when coordinates exist). Also render a link back to the listing page.",
+    "Edit src/app/[locale]/layout.tsx: keep A11yProvider wrapping and `export const instant = false` unchanged; add a static <header> nav above children with locale-aware links to `/${locale}/places` (dict.nav.explore), `/${locale}/guide` (dict.nav.aiGuide), `/${locale}/login`, `/${locale}/privacy` — plain next/link or anchors, no cookies() reads in the layout header so nothing new blocks rendering.",
+    "Edit src/modules/core/i18n/dictionary.ts: in BOTH id and en add a `directory` section (placesTitle, searchLabel, searchPlaceholder, districtLabel, categoryLabel, halalLabel, parkingLabel, wheelchairLabel, applyButton, resetButton, resultCountPrefix, emptyState, verifiedBadge, lastVerifiedPrefix, accessibilityTitle, mapsLink, detailBack) and add pages.placesTitle/pages.placeDetailTitle; keep existing keys untouched (deployment tests and existing pages depend on pages.adminTitle etc.).",
+    "Run the verification commands and fix anything they flag."
+  ],
+  "acceptance_criteria": [
+    "npm run build succeeds and lists the new routes /id/places, /en/places, /id/places/[slug], /en/places/[slug]; the root route renders a redirect into /id/places.",
+    "Public listing and detail pages render server-side with no session cookie required and contain no references to admin routes or admin components.",
+    "All rendered UI strings come from the id/en dictionary; grep for hardcoded English/Indonesian UI copy in the new components finds none beyond locale-formatting helpers.",
+    "The AI Guide page (src/app/[locale]/guide/page.tsx) is byte-identical to its pre-change state.",
+    "npm run test, npm run typecheck and npm run lint stay green."
+  ],
+  "verification": [
+    "npm run build",
+    "npm run lint",
+    "npm run typecheck",
+    "npm run test",
+    "git diff --stat src/app/[locale]/guide/page.tsx (expect no diff)"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

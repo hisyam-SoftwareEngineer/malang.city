@@ -1,7 +1,7 @@
 ---
 doc: PROJECT_STATE
 project: malang.city
-tanggal: 2026-12-24
+tanggal: 2026-12-30
 status: Usulan (keputusan kerja; ratifikasi formal Hisyam menyusul)
 fungsi: Potret status proyek per akhir sesi. Perbarui berkas ini TIAP AKHIR SESI.
 ---
@@ -28,6 +28,14 @@ Klojen + AI Guide (RAG), tim inti 3 orang.
 | `npm run typecheck` | ✅ 0 errors | tsc --noEmit clean |
 | `npm run test` | ✅ 111/111 pass | 15 test files |
 
+## Verifikasi FEAT-001 Directory Backend (2026-12-30)
+| Check | Hasil |
+|---|---|
+| `npx prisma validate --config prisma7.config.ts` | valid |
+| `npm run lint` | 0 error (2 warning max-lines pre-existing) |
+| `npm run typecheck` | 0 error |
+| `npm run test` | 190/190 pass, 22 file uji |
+| `npm run build` | sukses (prisma generate + next build) |
 ## Keputusan terbaru (decision log)
 - **D2 FINAL (login-only):** AI Guide HANYA untuk pengguna yang SUDAH LOGIN; kuota ketat per akun (`user_ref`); tanpa akses anonim; `ip_hash` hanya rate-limit penyalahgunaan. Menunggu ratifikasi formal Hisyam.
 - **D2a ADDRESSED:** Sesi anonim diizinkan HANYA dari QR referral — satu kuota AI gratis per sesi. Berstatus Usulan, menunggu ratifikasi Hisyam.
@@ -36,6 +44,7 @@ Klojen + AI Guide (RAG), tim inti 3 orang.
 - **G-09:** format error `{ ok, error: { code, message } }` dipertahankan sebagai konvensi proyek.
 - Pembekuan S7, S8, S10 s/d pasca-demo [Usulan, K-9].
 
+- **D4 enforce backend (2026-12-30):** `placeQuerySchema.verifiedOnly` default TRUE; repository memakai `publicVerificationFilter` sehingga EXPIRED tidak pernah muncul di jalur baca publik (`findPlaces`, `findPublicPlaceBySlug`); admin CRUD + verifikasi (VerificationVisit + AuditLog append-only action STATUS_CHANGED) tersedia via layanan `admin*` modul direktori; predikat peran admin|kurator|editor (verifikasi hanya admin|kurator).
 ## Risiko aktif
 - **Q-59 — friksi login (lansia/tamu hotel setelah scan QR) = KRITIS** (konsekuensi D2 FINAL; uji K2/K3/K5 belum dieksekusi).
 - `argon2` = modul native: verifikasi build di Windows saat install (fallback `bcrypt`).
@@ -152,6 +161,10 @@ Skema yang belum dimigrasikan: `purgeAfter`/`userRef` (Q-30), `consentVersion`/`
 ---
 
 ## Tugas berikutnya (Batch 2+)
+### Business Directory Flows (workflow 2026-12-30)
+- **FEAT-002** UI publik direktori (search/filter JS-free via form GET, detail slug VERIFIED, teks bilingual via dictionary)
+- **FEAT-003** UI + route admin/kurator/editor (web-monolith route per KV-02, gate sesi + predikat peran modul direktori, header idempotency-key pada POST)
+
 
 ### Auth Batch 2
 - **Google OIDC AK-01b** — `openid-client` sudah ada di deps; env `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` sudah di `.env.example`

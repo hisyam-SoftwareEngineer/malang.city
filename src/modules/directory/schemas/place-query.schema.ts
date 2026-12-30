@@ -10,7 +10,7 @@ export const placeQuerySchema = z.object({
   isHalal: z.coerce.boolean().optional(),
   hasParking: z.coerce.boolean().optional(),
   wheelchairAccessible: z.coerce.boolean().optional(),
-  verifiedOnly: z.coerce.boolean().default(false),
+  verifiedOnly: z.coerce.boolean().default(true), // D4: publik hanya VERIFIED secara default
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });
