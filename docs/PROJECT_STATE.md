@@ -1,7 +1,7 @@
 ---
 doc: PROJECT_STATE
 project: malang.city
-tanggal: 2026-12-30
+tanggal: 2026-12-31
 status: Usulan (keputusan kerja; ratifikasi formal Hisyam menyusul)
 fungsi: Potret status proyek per akhir sesi. Perbarui berkas ini TIAP AKHIR SESI.
 ---
@@ -36,6 +36,20 @@ Klojen + AI Guide (RAG), tim inti 3 orang.
 | `npm run typecheck` | 0 error |
 | `npm run test` | 190/190 pass, 22 file uji |
 | `npm run build` | sukses (prisma generate + next build) |
+
+## Verifikasi Business Directory Flows FEAT-002..004 (2026-12-31)
+Rute baru sesi ini: publik `/[locale]/places` + `/[locale]/places/[slug]` (root `/` kini redirect ke `/id/places`); admin `/[locale]/admin` (dasbor status verifikasi), `/[locale]/admin/places`, `/admin/places/new`, `/admin/places/[id]`; API web-monolith `/api/admin/places` (GET/POST), `/api/admin/places/[id]` (PATCH), `/api/admin/places/[id]/verification` (POST). Dev seed (`prisma/seed.ts`) kini menabuh 12 listing Klojen (9 VERIFIED, 1 UNVERIFIED, 1 PENDING, 1 EXPIRED) + profil aksesibilitas + VerificationVisit + AuditLog STATUS_CHANGED, plus bootstrap staf admin/kurator/editor (DEV_ADMIN_*/DEV_KURATOR_*/DEV_EDITOR_*; kunci baru terdokumentasi di `.env.example` saja).
+
+| Check | Hasil |
+|---|---|
+| `npm run db:seed` (dev DB remote) | exit 0; aman dijalankan ulang (upsert + insert-or-skip); bootstrap staf dilewati karena DEV_*_PASSWORD belum diset di `.env` lokal |
+| `npx prisma validate --config prisma7.config.ts` | valid (`prisma/schema` + `prisma/migrations` tak tersentuh) |
+| `npm run lint` | 0 error, 6 warning max-lines pre-existing |
+| `npm run typecheck` | 0 error |
+| `npm run test` | 200/200 pass, 23 file uji (termasuk admin-routes + deployment-regression + routes-resilience) |
+| `npm run build` | sukses (prisma generate + next build; probe statis `/api/directory` masih mencetak 2 baris status=500 karena DB tak tersedia di build env — tanpa efek runtime) |
+| `git status --porcelain .env` | kosong (`.env` tetap untracked) |
+
 ## Keputusan terbaru (decision log)
 - **D2 FINAL (login-only):** AI Guide HANYA untuk pengguna yang SUDAH LOGIN; kuota ketat per akun (`user_ref`); tanpa akses anonim; `ip_hash` hanya rate-limit penyalahgunaan. Menunggu ratifikasi formal Hisyam.
 - **D2a ADDRESSED:** Sesi anonim diizinkan HANYA dari QR referral — satu kuota AI gratis per sesi. Berstatus Usulan, menunggu ratifikasi Hisyam.
@@ -45,6 +59,15 @@ Klojen + AI Guide (RAG), tim inti 3 orang.
 - Pembekuan S7, S8, S10 s/d pasca-demo [Usulan, K-9].
 
 - **D4 enforce backend (2026-12-30):** `placeQuerySchema.verifiedOnly` default TRUE; repository memakai `publicVerificationFilter` sehingga EXPIRED tidak pernah muncul di jalur baca publik (`findPlaces`, `findPublicPlaceBySlug`); admin CRUD + verifikasi (VerificationVisit + AuditLog append-only action STATUS_CHANGED) tersedia via layanan `admin*` modul direktori; predikat peran admin|kurator|editor (verifikasi hanya admin|kurator).
+- **D4 default publik diterapkan di UI (2026-12-31, sumber docs/features/00-overview.md):** listing publik `/[locale]/places` hanya merender VERIFIED; detail `/[locale]/places/[slug]` memanggil `notFound()` untuk non-VERIFIED; EXPIRED tidak pernah tampil di permukaan publik; UNVERIFIED/PENDING hanya terlihat di area admin.
+- **Matriks peran staf diimplementasikan (2026-12-31, sumber docs/features/05-admin/overview.md §tabel peran):** admin = kelola semua; kurator = verifikasi listing + ubah fakta lapangan; editor = buat/ubah draf listing saja, TIDAK bisa mengubah status verifikasi. Dijalankan oleh predikat `canCreatePlace`/`canUpdatePlace` (admin|kurator|editor) dan `canChangeVerification` (admin|kurator), gate layout admin (`/[locale]/admin/*`, redirect login session_required|forbidden) dan gate API `/api/admin/places*` (401 unauthenticated / 403 forbidden) + header `idempotency-key` pada semua tulis.
+
+## Flag ratifikasi pemilik (open — menunggu keputusan Hisyam)
+- **Matriks peran admin/kurator/editor** — implementasi mengikuti tabel docs/features/05-admin/overview.md; menunggu konfirmasi formal (kurator boleh verifikasi; editor draf saja).
+- **Persetujuan change_request pemilik usaha** — belum diimplementasikan; ditunda karena S6 crowdsourcing dibekukan s/d pasca-demo (model pending changes menunggu trust level).
+- **Saklar `show_hard_stale`** — TIDAK ditambahkan ke permukaan publik; konfigurasi sistem admin-only belum dibangun, default D4 verified-only dipakai. Butuh keputusan pemilik bila ingin toggle publik.
+- **Seed dev memakai `isDummySeed: false`** — 12 listing Klojen hasil seed hanya dilindungi guard NODE_ENV=production di `prisma/seed.ts` (US-36), bukan oleh flag kolom; keputusan kepemilikan/penandaan data dev di DB produksi menunggu ratifikasi.
+- **Batch 2 middleware/proxy locale-redirect** — masih open; solusi saat ini root-page redirect `/` → `/id/places` + cek sesi per-halaman (Next 16 mengganti nama middleware → proxy; file middleware/proxy sengaja tidak ditambahkan).
 ## Risiko aktif
 - **Q-59 — friksi login (lansia/tamu hotel setelah scan QR) = KRITIS** (konsekuensi D2 FINAL; uji K2/K3/K5 belum dieksekusi).
 - `argon2` = modul native: verifikasi build di Windows saat install (fallback `bcrypt`).
@@ -161,9 +184,10 @@ Skema yang belum dimigrasikan: `purgeAfter`/`userRef` (Q-30), `consentVersion`/`
 ---
 
 ## Tugas berikutnya (Batch 2+)
-### Business Directory Flows (workflow 2026-12-30)
-- **FEAT-002** UI publik direktori (search/filter JS-free via form GET, detail slug VERIFIED, teks bilingual via dictionary)
-- **FEAT-003** UI + route admin/kurator/editor (web-monolith route per KV-02, gate sesi + predikat peran modul direktori, header idempotency-key pada POST)
+### Business Directory Flows (workflow 2026-12-30 — SELESAI)
+- ~~**FEAT-002** UI publik direktori~~ SELESAI (commit dac2441) — search/filter JS-free via form GET, detail slug VERIFIED-only, teks bilingual via dictionary.
+- ~~**FEAT-003** UI + route admin/kurator/editor~~ SELESAI (commit 22b6463) — route web-monolith `/api/admin/places*`, gate sesi + predikat peran, header idempotency-key pada POST/PATCH.
+- ~~**FEAT-004** seed dev + dokumentasi sesi~~ SELESAI (commit FEAT-004) — listing Klojen + staf kurator/editor di `prisma/seed.ts`, kunci DEV_KURATOR_*/DEV_EDITOR_* di `.env.example`, refresh PROJECT_STATE.
 
 
 ### Auth Batch 2
@@ -199,13 +223,16 @@ Jalankan di environment lokal dengan `DATABASE_URL` yang valid sebelum setiap se
 
 ---
 
-## Git log (MalangCity repo — 2026-12-24)
+## Git log (MalangCity repo — 2026-12-31)
 ```
-5bba203 (HEAD -> main) feat(directory): crowdsourcing foundation — trustLevel, effortMinutesJson, S6 draft spec
-cf7a72a feat(auth): age-gate and layered consent (Q-55) — consentVersion, ConsentLog wiring, consent page
-2f5bd81 feat(ai-guide): LLM provider abstraction adapter pattern (Q-29a)
-3c5877b feat(auth): batch-1 email auth — login, signup, forgot/reset password, session, rate-limit, admin seed, tests
-522f329 (origin/main, origin/HEAD) chore: init MalangCity Next.js 16 modular monolith with Prisma 7 multi-schema
+<HEAD> chore(seed): FEAT-004 dev seed Klojen + staf kurator/editor, env docs, PROJECT_STATE refresh
+22b6463 feat(admin): staff-gated admin area with places CRUD API and verification workflow (FEAT-003)
+dac2441 feat(directory): public places browser UI (FEAT-002)
+337a823 feat(directory): backend directory module - D4 visibility, role permissions, admin CRUD + verification (FEAT-001)
+c6f51df (origin/main, origin/HEAD)  api error
+f21ee77  prisma migration
+b7d87e3 Perbaiki validasi form login
+21c3222 fix(deps,a11y-shell): resolve vitest peer conflict and Cache Components prerender failures
 ```
 
 ## Git log (outer repo d:\Project\Malang.city — 2026-12-24)
