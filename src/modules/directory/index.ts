@@ -41,6 +41,18 @@ export {
   type VerificationInput,
 } from "./schemas/verification-input.schema";
 
+// Public UI components (server-rendered, no client JS).
+export {
+  PlaceCard,
+  type PlaceCardData,
+  type PlaceCardLabels,
+} from "./components/place-card";
+export {
+  PlaceFilterForm,
+  type FilterOption,
+  type PlaceFilterLabels,
+  type PlaceFilterValues,
+} from "./components/place-filter-form";
 // Public flow services.
 export {
   getPublicPlaceBySlug,
