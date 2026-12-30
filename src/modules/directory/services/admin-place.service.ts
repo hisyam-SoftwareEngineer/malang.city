@@ -100,6 +100,19 @@ export async function adminSetVerification(
   });
 }
 
+/** Detail admin berdasarkan id — semua status verifikasi terlihat (D4: admin saja). */
+export async function getAdminPlaceById(placeId: string) {
+  const place = await findAdminPlaceById(placeId);
+  if (!place) {
+    throw new DirectoryError(
+      DIRECTORY_ERROR_CODES.placeNotFound,
+      "Tempat tidak ditemukan.",
+      404
+    );
+  }
+  return place;
+}
+
 export async function getAdminPlaceStats() {
   const counts = await groupAdminPlaceStatusCounts();
   const byStatus = Object.fromEntries(

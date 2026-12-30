@@ -67,6 +67,18 @@ export {
   adminSearchPlaces,
   adminSetVerification,
   adminUpdatePlace,
+  getAdminPlaceById,
   getAdminPlaceStats,
   type AdminActor,
 } from "./services/admin-place.service";
+// Admin flow client components (form create/edit/verifikasi).
+export {
+  AdminPlaceForm,
+  type AdminPlaceFormLabels,
+  type AdminPlaceFormOption,
+  type AdminPlaceFormValues,
+} from "./components/admin-place-form";
+export {
+  AdminVerificationForm,
+  type AdminVerificationFormLabels,
+} from "./components/admin-verification-form";
